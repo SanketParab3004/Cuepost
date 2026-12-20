@@ -1,4 +1,4 @@
-# Postiz Drive: a small scheduler. Videos, the post list and platform logins live in Google Drive;
+# Cuepost: a small scheduler. Videos, the post list and platform logins live in Google Drive;
 # at post time each video is streamed from Drive to Instagram, Facebook, TikTok and YouTube.
 #   python app.py               -> the page at http://localhost:8792 (and posts while it runs, unless online posting is on)
 #   python app.py --once        -> post whatever is due, then exit (what GitHub Actions runs every 5 minutes)
@@ -12,7 +12,7 @@ BASE = f'http://localhost:{PORT}'
 ORIGINS = {BASE, f'http://127.0.0.1:{PORT}'}
 GRAPH = 'https://graph.facebook.com/v25.0'
 CFG_FILE, TOK_FILE = os.path.join(D, 'config.json'), os.path.join(D, 'tokens.json')
-FOLDER = 'Postiz Drive'
+FOLDER = 'Cuepost'
 lock = threading.RLock()
 pending_oauth = {}  # state -> (kind, pkce verifier)
 
@@ -492,7 +492,7 @@ if __name__ == '__main__':
     except OSError:
         webbrowser.open(BASE); raise SystemExit('Already running')
     if not ONLINE: threading.Thread(target=scheduler, daemon=True).start()
-    print(f'Postiz Drive running at {BASE}  (close this window to stop it)')
+    print(f'Cuepost running at {BASE}  (close this window to stop it)')
     print('Posting runs online on GitHub; this window is only needed to add posts.' if ONLINE else 'Posts go out while this window is open.')
     webbrowser.open(BASE)
     srv.serve_forever()

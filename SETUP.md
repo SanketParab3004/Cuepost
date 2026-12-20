@@ -1,6 +1,6 @@
-# Postiz Drive setup
+# Cuepost setup
 
-Postiz Drive keeps your videos and post list in a **Postiz Drive** folder in your Google Drive. You add posts with a small page that runs on your PC. A free scheduled job on GitHub then posts them, even when your PC is off. When a post is due, the job streams the video from Drive to each platform.
+Cuepost keeps your videos and post list in a **Cuepost** folder in your Google Drive. You add posts with a small page that runs on your PC. A free scheduled job on GitHub then posts them, even when your PC is off. When a post is due, the job streams the video from Drive to each platform.
 
 Your platform logins are saved in a hidden app-only area of your Google Drive. Only this app can read it, and it doesn't show up in your Drive. That's how the online job can use your logins. Your Google Drive login is kept on your PC in `tokens.json` and in your GitHub repo's encrypted secrets. Don't share `tokens.json` or `config.json`.
 
@@ -10,7 +10,7 @@ Copy `config.example.json` to `config.json`. Then fill in the keys from the step
 
 ## 2. Google (Drive and YouTube): about 10 minutes
 
-1. Go to https://console.cloud.google.com/ and create a project, for example "Postiz Drive".
+1. Go to https://console.cloud.google.com/ and create a project, for example "Cuepost".
 2. Go to **APIs & Services → Library**. Enable the **Google Drive API** and the **YouTube Data API v3**.
 3. Go to **APIs & Services → OAuth consent screen** (also called Google Auth Platform):
    - User type: **External**. App name: anything.
@@ -47,7 +47,7 @@ Your existing Meta app (ID 2241959170030796) is already filled in.
 
 Double-click `start.bat`, or run `python app.py`. It opens http://localhost:8792.
 
-1. Click **Connect Google Drive**. The app creates the **Postiz Drive** folder in your Drive.
+1. Click **Connect Google Drive**. The app creates the **Cuepost** folder in your Drive.
 2. Add your accounts: YouTube, Instagram/Facebook, and TikTok.
 3. Pick a video. It uploads straight into your Drive. Write the caption, tick the accounts, pick a time (or leave it empty to post now), and click Schedule.
 
@@ -55,9 +55,9 @@ Without step 6, the app only posts while it's open on your PC.
 
 ## 6. Post with your PC off (GitHub, free)
 
-Your code is already in the public repo **github.com/SanketParab3004/postiz-drive**. It has a job that runs every 5 minutes and posts whatever is due. The code is public, but your keys are stored as encrypted GitHub secrets that nobody else can see. Your videos and logins stay in your own Google Drive.
+Your code is already in the public repo **github.com/SanketParab3004/Cuepost**. It has a job that runs every 5 minutes and posts whatever is due. The code is public, but your keys are stored as encrypted GitHub secrets that nobody else can see. Your videos and logins stay in your own Google Drive.
 
-1. In `config.json`, set `"github_repo": "SanketParab3004/postiz-drive"`.
+1. In `config.json`, set `"github_repo": "SanketParab3004/Cuepost"`.
 2. Restart the app, then click **Connect Google Drive** (or **Reconnect** if you connected it before). This gives the app access to its hidden folder. When you reconnect, the app saves the keys the online job needs into your repo's secrets automatically, using the GitHub CLI (`gh`) that's already signed in on this PC.
    - If that step fails, run `python app.py --push-secrets` in this folder.
 3. Done. From now on, the PC app doesn't post anything itself. It's only for adding posts, so you can close it and turn your PC off.

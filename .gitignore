@@ -3,3 +3,4 @@ tokens.json
 *.tmp
 __pycache__/
 posts-cache.json
+.hallmark/

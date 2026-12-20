@@ -4,248 +4,573 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cuepost</title>
+<meta name="description" content="Schedule your reels to Instagram, Facebook, TikTok and YouTube from your Google Drive.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500&family=Schibsted+Grotesk:wght@700&display=swap">
 <style>
-:root{--bg:#f6f7f5;--card:#fff;--ink:#17201b;--mute:#5d6a62;--line:#dfe4e0;--accent:#1f7a4d;--bad:#b3261e;--warn:#9a6700;--r:12px}
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Dose (by family: matches the user's Sanky Planner) · dose: white, night in dark mode · built: the project · redesign: full · scope: app
+ * screen: a two-pane post desk, the new-post steps beside the queue · signature: the week as a pill organiser, each day's compartment holding its posts · states: first run, loading, empty, error, full
+ * critique: P4 H4 E4 S4 R4 V4 · weakest: E, platform errors are raw API text, so each gets a plain sentence with the raw text behind a disclosure */
+/* note: Dose keeps missed states grey; a failed upload is an error the user must act on, so failed tags and error text take --color-danger */
+:root{
+  color-scheme:light dark;
+  --color-paper:oklch(97.6% 0.011 88);--color-surface:oklch(99.5% 0.004 88);--color-paper-2:oklch(96.5% 0.02 160);--color-paper-3:oklch(93% 0.036 160);
+  --color-ink:oklch(21% 0.025 170);--color-ink-2:oklch(31% 0.02 170);--color-muted:oklch(47% 0.024 165);--color-rule:oklch(86.5% 0.022 140);--color-field:oklch(62% 0.02 160);
+  --color-accent:oklch(50% 0.13 160);--color-accent-deep:oklch(42% 0.11 162);--color-accent-soft:oklch(88% 0.08 160);--color-accent-ink:oklch(99% 0.006 160);
+  --color-focus:oklch(45% 0.14 160);--color-danger:oklch(48% 0.15 30);--color-danger-soft:oklch(94% 0.03 30);
+  --p-mon:oklch(85% 0.052 22);--p-tue:oklch(87.5% 0.058 64);--p-wed:oklch(91.5% 0.064 98);--p-thu:oklch(86.5% 0.075 160);
+  --p-fri:oklch(87% 0.048 210);--p-sat:oklch(84% 0.045 270);--p-sun:oklch(84% 0.048 322);
+  --tint:62%;--glint:oklch(100% 0 0 / .7);
+  --font-display:"Schibsted Grotesk",ui-sans-serif,sans-serif;--font-body:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;--font-mono:"DM Mono",ui-monospace,monospace;
+  --text-xs:.8125rem;--text-sm:.875rem;--text-md:1rem;--text-lg:1.125rem;--text-xl:1.35rem;--text-2xl:1.6rem;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+  --radius-card:14px;--radius-input:10px;--radius-pill:999px;
+  --shadow-card:0 1px 2px oklch(30% 0.03 165 / .08),0 18px 40px -26px oklch(40% 0.08 165 / .35);
+  --dur-micro:120ms;--dur-short:200ms;--ease:cubic-bezier(.2,.7,.2,1);
+}
+@media (prefers-color-scheme:dark){:root{
+  --color-paper:oklch(16% 0.012 170);--color-surface:oklch(20% 0.014 170);--color-paper-2:oklch(23% 0.02 165);--color-paper-3:oklch(27% 0.03 165);
+  --color-ink:oklch(95% 0.01 160);--color-ink-2:oklch(86% 0.012 160);--color-muted:oklch(72% 0.02 160);--color-rule:oklch(32% 0.02 165);--color-field:oklch(52% 0.02 160);
+  --color-accent:oklch(72% 0.13 160);--color-accent-deep:oklch(80% 0.11 160);--color-accent-soft:oklch(34% 0.07 160);--color-accent-ink:oklch(16% 0.02 170);
+  --color-focus:oklch(78% 0.13 160);--color-danger:oklch(76% 0.12 30);--color-danger-soft:oklch(26% 0.05 30);
+  --tint:30%;--glint:oklch(100% 0 0 / .12);
+  --shadow-card:0 1px 2px oklch(0% 0 0 / .4),0 18px 40px -26px oklch(0% 0 0 / .6);
+}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 24px;border-bottom:1px solid var(--line);background:var(--card)}
-h1{font-size:1.15rem;margin:0}
-h2{font-size:1rem;margin:0 0 12px}
-main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:20px;padding:20px 24px;max-width:1200px;margin:auto}
-@media(max-width:860px){main{grid-template-columns:1fr}}
-section{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:20px}
-label{display:block;font-weight:600;margin:14px 0 6px}
-textarea,input:not([type=checkbox]):not([type=file]){width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
-textarea{min-height:120px;resize:vertical}
-button,.btn{display:inline-block;border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer;text-decoration:none}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button:disabled{opacity:.5;cursor:not-allowed}
-button:focus-visible,.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.muted{color:var(--mute);font-size:.875rem}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.chk{display:flex;gap:8px;align-items:center;font-weight:400;margin:6px 0}
-.acct{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
-.tag{font-size:.75rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
-.tag.done{color:var(--accent);border-color:var(--accent)}
-.tag.failed{color:var(--bad);border-color:var(--bad)}
-.tag.partial,.tag.publishing{color:var(--warn);border-color:var(--warn)}
-.post{border-top:1px solid var(--line);padding:12px 0}
-.post p{margin:4px 0;white-space:pre-wrap;word-break:break-word}
-.res{font-size:.875rem;margin:2px 0}
-.res.bad{color:var(--bad)}
-progress{width:100%}
-#err{color:var(--bad);margin-top:10px;min-height:1em}
-.setup{max-width:1200px;margin:20px auto 0;padding:0 24px}
-.setup section{padding:22px}
-.setup h3{font-size:1rem;margin:22px 0 2px;padding-top:18px;border-top:1px solid var(--line)}
-.setup h3:first-of-type{border-top:0;padding-top:0;margin-top:8px}
-.setup ol{margin:6px 0 0;padding-left:20px;color:var(--mute);font-size:.875rem}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
-@media(max-width:700px){.grid2{grid-template-columns:1fr}}
-.copy{display:flex;gap:6px}.copy input{font-family:ui-monospace,monospace;font-size:.85rem;background:var(--bg)}
-.banner{background:#fff7e0;border:1px solid #f0d58a;border-radius:var(--r);padding:12px 16px;margin:16px 24px 0}
+[hidden]{display:none!important}
+html,body{overflow-x:clip}
+html{scrollbar-color:var(--color-field) var(--color-paper)}
+::selection{background:var(--color-accent-soft);color:var(--color-ink)}
+input,textarea{caret-color:var(--color-accent)}
+body{margin:0;background:var(--color-paper);color:var(--color-ink);font:400 var(--text-md)/1.5 var(--font-body);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--font-display);font-weight:700;letter-spacing:-.02em;line-height:1.1;margin:0;overflow-wrap:break-word;min-width:0;text-wrap:balance}
+h2{font-size:var(--text-xl)}h3{font-size:var(--text-md);letter-spacing:-.01em}
+p{margin:0}
+a{color:var(--color-accent-deep);text-underline-offset:3px}
+.muted{color:var(--color-muted);font-size:var(--text-sm)}
+.mono{font-family:var(--font-mono)}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;transition:none}
+input:focus-visible,textarea:focus-visible{outline-offset:-1px}
+
+/* bar */
+.bar{position:sticky;top:0;z-index:5;background:var(--color-paper);border-bottom:1px solid var(--color-rule)}
+.bar-in{max-width:1240px;margin:auto;padding:0 var(--s5);height:64px;display:flex;align-items:center;gap:var(--s5)}
+.brand{font:700 var(--text-xl)/1 var(--font-display);letter-spacing:-.03em;color:var(--color-ink);text-decoration:none}
+.tabs{display:flex;gap:var(--s1);background:var(--color-paper-2);padding:var(--s1);border-radius:var(--radius-pill)}
+.tab{font:500 var(--text-sm)/1 var(--font-body);color:var(--color-ink-2);text-decoration:none;padding:12px 16px;border-radius:var(--radius-pill);display:flex;gap:var(--s2);align-items:center;min-height:36px}
+.tab[aria-current=page]{background:var(--color-surface);color:var(--color-ink);box-shadow:var(--shadow-card)}
+.tab .count{font-variant-numeric:tabular-nums;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-muted)}
+.status{font-variant-numeric:tabular-nums;margin-left:auto;font-size:var(--text-sm);color:var(--color-muted);text-align:right;max-width:56ch}
+.status b{color:var(--color-ink);font-weight:500}
+
+.wrap{max-width:1240px;margin:auto;padding:var(--s5)}
+.note{display:flex;gap:var(--s4);align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--color-paper-3);border-radius:var(--radius-card);padding:var(--s4) var(--s5);margin-bottom:var(--s5)}
+.note.bad{background:var(--color-danger-soft)}
+.note p{max-width:70ch}
+
+/* buttons and fields */
+.btn{appearance:none;font:500 var(--text-sm)/1 var(--font-body);display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:40px;padding:0 16px;border-radius:var(--radius-input);border:1px solid var(--color-rule);background:var(--color-surface);color:var(--color-ink);cursor:pointer;text-decoration:none;transition:background-color var(--dur-micro) var(--ease),transform var(--dur-micro) var(--ease),border-color var(--dur-micro) var(--ease)}
+.btn:hover{border-color:var(--color-muted)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--color-accent);border-color:var(--color-accent-deep);color:var(--color-accent-ink);min-height:48px;padding:0 24px;font-size:var(--text-md);box-shadow:inset 0 1px 0 var(--glint)}
+.btn.primary:hover{background:var(--color-accent-deep)}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--color-ink-2);min-height:36px;padding:0 12px}
+.btn.quiet:hover{background:var(--color-paper-2)}
+.btn:disabled,.btn[aria-disabled=true]{opacity:.55;cursor:not-allowed;transform:none}
+label.lbl{display:block;font-weight:500;font-size:var(--text-sm);margin:var(--s4) 0 var(--s2)}
+input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea{width:100%;min-height:44px;padding:12px;border:1px solid var(--color-field);border-radius:var(--radius-input);font:400 var(--text-md)/1.4 var(--font-body);background:var(--color-surface);color:var(--color-ink)}
+input:hover,textarea:hover{border-color:var(--color-muted)}
+textarea{min-height:132px;resize:vertical}
+input[readonly]{background:var(--color-paper-2);font-family:var(--font-mono);font-size:var(--text-sm)}
+.help{font-size:var(--text-sm);color:var(--color-muted);margin-top:var(--s2);min-height:1lh}
+
+/* layout */
+.desk{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:var(--s5);align-items:start}
+@media (max-width:60rem){.desk{grid-template-columns:minmax(0,1fr)}.status{display:none}}
+.panel{color:var(--color-ink);background:var(--color-surface);border:1px solid var(--color-rule);border-radius:var(--radius-card);padding:var(--s5);box-shadow:var(--shadow-card)}
+.panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);margin-bottom:var(--s4);flex-wrap:wrap}
+
+/* new post steps */
+.steps{list-style:none;margin:0;padding:0;counter-reset:step}
+.steps>li{counter-increment:step;position:relative;padding:0 0 var(--s5) 40px}
+.steps>li::before{content:counter(step);position:absolute;left:0;top:-2px;width:26px;height:26px;border-radius:var(--radius-pill);display:grid;place-items:center;font:500 var(--text-xs)/1 var(--font-mono);background:var(--color-paper-2);color:var(--color-ink-2);border:1px solid var(--color-rule)}
+.steps>li.done::before{content:"✓";background:var(--color-accent-soft);border-color:var(--color-accent);color:var(--color-ink)}
+.steps>li:not(:last-child)::after{content:"";position:absolute;left:12.5px;top:28px;bottom:6px;width:1px;background:var(--color-rule)}
+.steps h3{margin-bottom:var(--s3)}
+.drop{display:grid;place-items:center;text-align:center;gap:var(--s2);border:1.5px dashed var(--color-rule);border-radius:var(--radius-card);padding:var(--s5) var(--s4);background:var(--color-paper-2);cursor:pointer;transition:border-color var(--dur-micro) var(--ease),background-color var(--dur-micro) var(--ease)}
+.drop:hover,.drop.over{border-color:var(--color-accent);background:var(--color-paper-3)}
+.drop:focus-within{outline:2px solid var(--color-focus);outline-offset:2px}
+.drop strong{font-weight:500}
+.picked{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:var(--s3);align-items:center}
+.picked video{width:72px;height:96px;object-fit:cover;border-radius:var(--radius-input);background:var(--color-ink)}
+.picked .name{font-weight:500;overflow-wrap:anywhere}
+.bar-track{height:6px;border-radius:var(--radius-pill);background:var(--color-paper-3);overflow:hidden;margin-top:var(--s2)}
+.bar-fill{height:100%;width:100%;background:var(--color-accent);transform-origin:left;transform:scaleX(0);transition:transform var(--dur-short) linear}
+.chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.chip{position:relative}
+.chip input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.chip span{display:flex;flex-direction:column;gap:2px;padding:8px 16px;border:1px solid var(--color-field);border-radius:var(--radius-input);background:var(--color-surface);min-height:44px;justify-content:center;transition:background-color var(--dur-micro) var(--ease),border-color var(--dur-micro) var(--ease)}
+.chip small{font-size:var(--text-xs);color:var(--color-muted)}
+.chip input:hover+span{border-color:var(--color-muted)}
+.chip input:checked+span{background:var(--color-accent-soft);border-color:var(--color-accent)}
+.chip input:focus-visible+span{outline:2px solid var(--color-focus);outline-offset:2px}
+.seg{display:inline-flex;background:var(--color-paper-2);border-radius:var(--radius-input);padding:4px;gap:4px;margin-bottom:var(--s3)}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:block;padding:8px 16px;border-radius:8px;font-weight:500;font-size:var(--text-sm)}
+.seg input:checked+span{background:var(--color-surface);box-shadow:var(--shadow-card)}
+.seg input:focus-visible+span{outline:2px solid var(--color-focus)}
+.send{display:flex;flex-direction:column;gap:var(--s2);padding-left:40px}
+.err{color:var(--color-danger);font-size:var(--text-sm);min-height:1lh}
+
+/* week organiser */
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s2);margin-bottom:var(--s5)}
+.day{appearance:none;border:0;text-align:left;font:inherit;color:var(--color-ink);cursor:pointer;border-radius:12px;padding:12px 12px 12px;min-height:88px;display:flex;flex-direction:column;gap:2px;
+  background:color-mix(in oklch,var(--tint-c) var(--tint),var(--color-surface));box-shadow:inset 0 1px 0 var(--glint),inset 0 -3px 0 color-mix(in oklch,var(--tint-c) 70%,var(--color-ink) 8%);transition:transform var(--dur-micro) var(--ease)}
+.day:hover{transform:translateY(-2px)}
+.day[aria-pressed=true]{outline:2px solid var(--color-ink);outline-offset:2px}
+.day .dn{font-size:var(--text-xs);font-weight:500}
+.day .dd{font:500 var(--text-lg)/1.1 var(--font-mono)}
+.day .dc{margin-top:auto;font-size:var(--text-xs)}
+.d0{--tint-c:var(--p-sun)}.d1{--tint-c:var(--p-mon)}.d2{--tint-c:var(--p-tue)}.d3{--tint-c:var(--p-wed)}.d4{--tint-c:var(--p-thu)}.d5{--tint-c:var(--p-fri)}.d6{--tint-c:var(--p-sat)}
+@media (max-width:40rem){.week{grid-template-columns:repeat(7,minmax(64px,1fr));overflow-x:auto;padding:4px 2px 8px}.panel{padding:var(--s4)}}
+
+/* queue */
+.filters{display:flex;gap:var(--s1);flex-wrap:wrap}
+.filters button{appearance:none;border:1px solid transparent;background:transparent;color:var(--color-ink-2);font:500 var(--text-sm)/1 var(--font-body);padding:8px 12px;border-radius:var(--radius-pill);cursor:pointer;min-height:36px}
+.filters button:hover{background:var(--color-paper-2)}
+.filters button[aria-pressed=true]{background:var(--color-paper-3);color:var(--color-ink);border-color:var(--color-rule)}
+.group{font:500 var(--text-sm)/1 var(--font-body);color:var(--color-muted);padding:var(--s4) 0 var(--s2)}
+.post{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:var(--s4);padding:var(--s4) 0;border-top:1px solid var(--color-rule)}
+.post .time{font:500 var(--text-md)/1.4 var(--font-mono);white-space:nowrap}
+.post .cap{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.post .file{font-size:var(--text-xs);color:var(--color-muted);margin-top:2px;overflow-wrap:anywhere}
+.results{display:flex;flex-direction:column;gap:var(--s1);margin-top:var(--s2)}
+.res{font-size:var(--text-sm);display:flex;flex-wrap:wrap;gap:0 var(--s2)}
+.res .who{font-weight:500}
+.res.bad{color:var(--color-danger)}
+.res details{width:100%;color:var(--color-muted);font-size:var(--text-xs)}
+.res summary{cursor:pointer;width:max-content}
+.res pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--font-mono);margin:var(--s1) 0 0}
+.tag{display:inline-block;font-size:var(--text-xs);font-weight:500;padding:4px 12px;border-radius:var(--radius-pill);background:var(--color-paper-2);color:var(--color-ink-2);white-space:nowrap}
+.tag.done{background:var(--color-accent-soft);color:var(--color-ink)}
+.tag.failed,.tag.partial{background:var(--color-danger-soft);color:var(--color-danger)}
+.post .acts{display:flex;flex-direction:column;align-items:flex-end;gap:var(--s2)}
+.empty{padding:var(--s6) var(--s4);text-align:center;border-top:1px solid var(--color-rule)}
+.empty h3{margin-bottom:var(--s2)}
+.skel{height:64px;border-radius:var(--radius-input);background:var(--color-paper-2);margin-top:var(--s3)}
+
+/* setup */
+.setup{display:grid;grid-template-columns:240px minmax(0,1fr);gap:var(--s6);align-items:start}
+@media (max-width:60rem){.setup{grid-template-columns:minmax(0,1fr)}.rail{position:static!important}}
+.rail{position:sticky;top:88px}
+.rail ol{list-style:none;margin:var(--s4) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--s1)}
+.rail a{display:flex;gap:var(--s3);align-items:center;padding:12px;border-radius:var(--radius-input);color:var(--color-ink);text-decoration:none;font-weight:500;font-size:var(--text-sm)}
+.rail a:hover{background:var(--color-paper-2)}
+.rail .mark{width:22px;height:22px;flex:none;border-radius:var(--radius-pill);border:1px solid var(--color-rule);display:grid;place-items:center;font:500 var(--text-xs)/1 var(--font-mono);color:var(--color-muted)}
+.rail .ok .mark{background:var(--color-accent-soft);border-color:var(--color-accent);color:var(--color-ink)}
+.meter{height:8px;border-radius:var(--radius-pill);background:var(--color-paper-3);overflow:hidden;margin-top:var(--s2)}
+.meter i{display:block;height:100%;width:100%;background:var(--color-accent);transform-origin:left;transition:transform var(--dur-short) var(--ease)}
+.card{color:var(--color-ink);background:var(--color-surface);border:1px solid var(--color-rule);border-radius:var(--radius-card);padding:var(--s5);margin-bottom:var(--s5);scroll-margin-top:88px}
+.card-head{display:flex;justify-content:space-between;gap:var(--s3);align-items:baseline;flex-wrap:wrap;margin-bottom:var(--s2)}
+.card ol.how{margin:var(--s3) 0 0;padding-left:20px;color:var(--color-ink-2);font-size:var(--text-sm);display:flex;flex-direction:column;gap:var(--s2)}
+.copy{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2);margin:var(--s3) 0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 var(--s4)}
+@media (max-width:40rem){.two{grid-template-columns:minmax(0,1fr)}.post{grid-template-columns:76px minmax(0,1fr)}.post .acts{grid-column:2;flex-direction:row;align-items:center}}
+.toggle{display:flex;gap:var(--s3);align-items:flex-start;margin-top:var(--s3);cursor:pointer}
+.toggle input{width:20px;height:20px;margin-top:2px;accent-color:var(--color-accent)}
+.acct{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-top:1px solid var(--color-rule)}
+.savebar{position:sticky;bottom:0;background:var(--color-paper);border-top:1px solid var(--color-rule);padding:var(--s3) 0;display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap;margin-top:calc(-1 * var(--s2))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;animation:none!important}.day:hover{transform:none}}
 </style>
 </head>
 <body>
-<header>
-  <h1>Cuepost</h1>
-  <div class="row"><span id="drive" class="muted"></span><button id="openSetup">Setup</button></div>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="#posts" aria-label="Cuepost, posts">Cuepost</a>
+    <nav class="tabs" aria-label="Main">
+      <a class="tab" href="#posts" id="tab-posts">Posts</a>
+      <a class="tab" href="#setup" id="tab-setup">Setup <span class="count" id="setupCount"></span></a>
+    </nav>
+    <p class="status" id="drive" aria-live="polite"></p>
+  </div>
 </header>
-<div class="setup" id="setupWrap" hidden>
-<section aria-labelledby="h-setup">
-  <h2 id="h-setup">Setup</h2>
-  <p class="muted" style="margin:0">Paste your keys here once. They're saved only on this PC. Secret fields show as empty after saving; leave them empty to keep the saved value. You only need the platforms you use.</p>
-  <form id="cfg" autocomplete="off">
-  <h3>1. Google (for Drive and YouTube)</h3>
-  <ol>
-    <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project called Cuepost.</li>
-    <li>Turn on the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> and the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
-    <li>On the <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">OAuth consent screen</a>, choose External, add your Gmail as a test user, then set Publishing status to <b>In production</b> (otherwise Google signs you out every 7 days).</li>
-    <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, then Create credentials, then OAuth client ID. Choose <b>Web application</b> and add this redirect URI:</li>
-  </ol>
-  <div class="copy"><input type="text" readonly data-redirect="google" aria-label="Google redirect URI"><button type="button" data-copy="google">Copy</button></div>
-  <div class="grid2">
-    <div><label for="google_client_id">Client ID</label><input type="text" id="google_client_id" name="google_client_id"></div>
-    <div><label for="google_client_secret">Client secret</label><input type="password" id="google_client_secret" name="google_client_secret"></div>
-  </div>
 
-  <h3>2. Meta (for Instagram and your Facebook Page)</h3>
-  <ol>
-    <li>Open <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">your Meta app</a>. The App ID and App secret are under App settings, then Basic.</li>
-    <li>Add the <b>Facebook Login for Business</b> product and paste this into Valid OAuth Redirect URIs:</li>
-  </ol>
-  <div class="copy"><input type="text" readonly data-redirect="meta" aria-label="Meta redirect URI"><button type="button" data-copy="meta">Copy</button></div>
-  <ol start="3"><li>In Facebook Login for Business, go to Configurations, then Create. Pick a user access token with these permissions: pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_basic, instagram_content_publish. Paste its Configuration ID below.</li>
-  <li>Your Instagram account must be a Professional account that's linked to a Facebook Page.</li></ol>
-  <div class="grid2">
-    <div><label for="meta_app_id">App ID</label><input type="text" id="meta_app_id" name="meta_app_id"></div>
-    <div><label for="meta_app_secret">App secret</label><input type="password" id="meta_app_secret" name="meta_app_secret"></div>
-    <div><label for="meta_config_id">Configuration ID</label><input type="text" id="meta_config_id" name="meta_config_id"></div>
-  </div>
+<noscript><div class="wrap"><p class="note">Cuepost needs JavaScript turned on to work.</p></div></noscript>
 
-  <h3>3. TikTok</h3>
-  <ol>
-    <li>Create an app on <a href="https://developers.tiktok.com/apps" target="_blank" rel="noopener">TikTok for Developers</a>. Add the products <b>Login Kit</b> and <b>Content Posting API</b>, with Direct Post turned on.</li>
-    <li>In Login Kit, choose the <b>Desktop</b> platform and add this redirect URI:</li>
-  </ol>
-  <div class="copy"><input type="text" readonly data-redirect="tiktok" aria-label="TikTok redirect URI"><button type="button" data-copy="tiktok">Copy</button></div>
-  <ol start="3"><li>Turn on the scopes user.info.basic, user.info.profile and video.publish. Until TikTok reviews your app, posts stay private and your TikTok account must be set to private.</li></ol>
-  <div class="grid2">
-    <div><label for="tiktok_client_key">Client key</label><input type="text" id="tiktok_client_key" name="tiktok_client_key"></div>
-    <div><label for="tiktok_client_secret">Client secret</label><input type="password" id="tiktok_client_secret" name="tiktok_client_secret"></div>
-  </div>
-
-  <h3>4. Post with your PC off</h3>
-  <label class="chk"><input type="checkbox" id="online"> Post from GitHub, so posts still go out with my PC off</label>
-  <div id="repoWrap"><label for="github_repo">GitHub repo</label><input type="text" id="github_repo" name="github_repo" placeholder="SanketParab3004/Cuepost">
-  <p class="muted" style="margin:4px 0 0">Cuepost sends the keys it needs to this repo's encrypted secrets for you. It uses the GitHub sign-in already on this PC.</p></div>
-
-  <div class="row" style="margin-top:20px"><button class="primary" type="submit">Save</button><button type="button" id="closeSetup">Close</button><span id="cfgMsg" role="status" class="muted"></span></div>
-  </form>
-</section>
-</div>
-<div id="setup" class="banner" hidden></div>
-<main>
-  <div>
-    <section aria-labelledby="h-new">
-      <h2 id="h-new">New post</h2>
-      <label for="file">Video</label>
-      <input id="file" type="file" accept="video/*">
-      <div id="up" class="muted" aria-live="polite"></div>
-      <label for="cap">Caption <span id="count" class="muted"></span></label>
-      <textarea id="cap" maxlength="2200"></textarea>
-      <div id="ytwrap" hidden>
-        <label for="yt">YouTube title</label>
-        <input id="yt" type="text" maxlength="100" placeholder="First line of the caption if left empty">
+<!-- Posts view -->
+<div class="wrap" id="view-posts">
+  <div id="notice" class="note" hidden></div>
+  <div class="desk">
+    <section class="panel" aria-labelledby="h-new">
+      <div class="panel-head"><h2 id="h-new">New post</h2><span class="muted">Saved to your Google Drive</span></div>
+      <ol class="steps">
+        <li id="st-video">
+          <h3>Choose a video</h3>
+          <label class="drop" id="drop">
+            <input id="file" type="file" accept="video/*" class="sr">
+            <strong>Drop a video here, or click to choose</strong>
+            <span class="muted">MP4 or MOV, vertical works best</span>
+          </label>
+          <div id="up" aria-live="polite"></div>
+        </li>
+        <li id="st-cap">
+          <h3>Write the caption</h3>
+          <label for="cap" class="sr">Caption</label>
+          <textarea id="cap" maxlength="2200" placeholder="What's this reel about? Hashtags go here too."></textarea>
+          <p class="help"><span id="count"></span></p>
+          <div id="ytwrap" hidden>
+            <label class="lbl" for="yt">YouTube title</label>
+            <input id="yt" type="text" maxlength="100" placeholder="Uses the caption's first line if left empty">
+          </div>
+        </li>
+        <li id="st-acc">
+          <h3>Pick where to post</h3>
+          <fieldset style="border:0;padding:0;margin:0">
+            <legend class="sr">Accounts</legend>
+            <div id="pick" class="chips"></div>
+          </fieldset>
+        </li>
+        <li id="st-when">
+          <h3>Choose when</h3>
+          <div class="seg" role="radiogroup" aria-label="When to post">
+            <label><input type="radio" name="when" value="now" checked><span>Right now</span></label>
+            <label><input type="radio" name="when" value="later"><span>Schedule</span></label>
+          </div>
+          <div id="laterWrap" hidden>
+            <label for="at" class="sr">Date and time</label>
+            <input id="at" type="datetime-local">
+          </div>
+          <p class="help" id="whenhelp"></p>
+        </li>
+      </ol>
+      <div class="send">
+        <button id="go" type="button" class="btn primary" disabled>Post now</button>
+        <p class="help" id="whyoff"></p>
+        <div id="err" class="err" role="alert"></div>
       </div>
-      <fieldset style="border:0;padding:0;margin:0">
-        <legend style="font-weight:600;margin:14px 0 6px">Post to</legend>
-        <div id="pick" class="muted">Connect an account first.</div>
-      </fieldset>
-      <label for="at">When</label>
-      <input id="at" type="datetime-local">
-      <p class="muted" style="margin:4px 0 0" id="whenhelp">Leave empty to post now. Times are in your computer's time zone.</p>
-      <div class="row" style="margin-top:14px"><button id="go" class="primary" disabled>Post now</button></div>
-      <div id="err" role="alert"></div>
     </section>
-    <section aria-labelledby="h-acc">
-      <h2 id="h-acc">Accounts</h2>
-      <div class="row" id="connect"></div>
-      <div id="accts" style="margin-top:12px"></div>
+
+    <section class="panel" aria-labelledby="h-posts">
+      <div class="panel-head">
+        <h2 id="h-posts">Your queue</h2>
+        <div class="filters" role="group" aria-label="Show">
+          <button type="button" data-f="upcoming" aria-pressed="true">Upcoming</button>
+          <button type="button" data-f="posted" aria-pressed="false">Posted</button>
+          <button type="button" data-f="attention" aria-pressed="false">Needs attention <span id="attnCount" class="mono"></span></button>
+        </div>
+      </div>
+      <div class="week" id="week" aria-label="Next 7 days"></div>
+      <div id="posts"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
     </section>
   </div>
-  <section aria-labelledby="h-posts">
-    <h2 id="h-posts">Posts</h2>
-    <div id="posts" class="muted">No posts yet.</div>
-  </section>
-</main>
+</div>
+
+<!-- Setup view -->
+<div class="wrap" id="view-setup" hidden>
+  <div class="setup">
+    <aside class="rail" aria-labelledby="h-setup">
+      <h2 id="h-setup">Setup</h2>
+      <p class="muted" style="margin-top:6px" id="progressText"></p>
+      <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+      <ol id="railList">
+        <li data-step="google"><a href="#setup-google"><span class="mark" data-n="1">1</span>Google</a></li>
+        <li data-step="meta"><a href="#setup-meta"><span class="mark" data-n="2">2</span>Instagram and Facebook</a></li>
+        <li data-step="tiktok"><a href="#setup-tiktok"><span class="mark" data-n="3">3</span>TikTok</a></li>
+        <li data-step="online"><a href="#setup-online"><span class="mark" data-n="4">4</span>Post with your PC off</a></li>
+        <li data-step="accounts"><a href="#setup-accounts"><span class="mark" data-n="5">5</span>Connect your accounts</a></li>
+      </ol>
+      <p class="muted" style="margin-top:var(--s4)">Keys stay on this PC. You only need the platforms you use.</p>
+    </aside>
+
+    <form id="cfg" autocomplete="off">
+      <section class="card" id="setup-google" aria-labelledby="h-g">
+        <div class="card-head"><h3 id="h-g">1. Google, for Drive and YouTube</h3><span class="tag" data-state="google"></span></div>
+        <p class="muted">This lets Cuepost keep your videos in Drive and post to YouTube. About 10 minutes.</p>
+        <ol class="how">
+          <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project named Cuepost.</li>
+          <li>Turn on the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> and the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
+          <li>On the <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">consent screen</a>, choose External, add your Gmail as a test user, then set the status to <b>In production</b>. In Testing, Google signs you out every 7 days.</li>
+          <li>In <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, create an OAuth client ID. Choose <b>Web application</b> and add this redirect address:</li>
+        </ol>
+        <div class="copy"><input type="text" readonly data-redirect="google" aria-label="Google redirect address"><button type="button" class="btn" data-copy="google">Copy</button></div>
+        <div class="two">
+          <div><label class="lbl" for="google_client_id">Client ID</label><input type="text" id="google_client_id" name="google_client_id"></div>
+          <div><label class="lbl" for="google_client_secret">Client secret</label><input type="password" id="google_client_secret" name="google_client_secret"></div>
+        </div>
+      </section>
+
+      <section class="card" id="setup-meta" aria-labelledby="h-m">
+        <div class="card-head"><h3 id="h-m">2. Meta, for Instagram and your Facebook Page</h3><span class="tag" data-state="meta"></span></div>
+        <p class="muted">Your Instagram must be a Professional account linked to a Facebook Page.</p>
+        <ol class="how">
+          <li>Open <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">your Meta app</a>. The App ID and App secret are under App settings, then Basic.</li>
+          <li>Add the <b>Facebook Login for Business</b> product and paste this into Valid OAuth Redirect URIs:</li>
+        </ol>
+        <div class="copy"><input type="text" readonly data-redirect="meta" aria-label="Meta redirect address"><button type="button" class="btn" data-copy="meta">Copy</button></div>
+        <ol class="how" start="3"><li>In Facebook Login for Business, open Configurations, then Create. Pick a user access token with these permissions: pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_basic and instagram_content_publish. Paste its Configuration ID below.</li></ol>
+        <div class="two">
+          <div><label class="lbl" for="meta_app_id">App ID</label><input type="text" id="meta_app_id" name="meta_app_id" inputmode="numeric"></div>
+          <div><label class="lbl" for="meta_app_secret">App secret</label><input type="password" id="meta_app_secret" name="meta_app_secret"></div>
+          <div><label class="lbl" for="meta_config_id">Configuration ID</label><input type="text" id="meta_config_id" name="meta_config_id" inputmode="numeric"></div>
+        </div>
+      </section>
+
+      <section class="card" id="setup-tiktok" aria-labelledby="h-t">
+        <div class="card-head"><h3 id="h-t">3. TikTok</h3><span class="tag" data-state="tiktok"></span></div>
+        <p class="muted">Until TikTok reviews your app, posts stay private and your TikTok account must be set to private.</p>
+        <ol class="how">
+          <li>Create an app on <a href="https://developers.tiktok.com/apps" target="_blank" rel="noopener">TikTok for Developers</a>. Add <b>Login Kit</b> and <b>Content Posting API</b>, and turn on Direct Post.</li>
+          <li>In Login Kit, choose the <b>Desktop</b> platform and add this redirect address:</li>
+        </ol>
+        <div class="copy"><input type="text" readonly data-redirect="tiktok" aria-label="TikTok redirect address"><button type="button" class="btn" data-copy="tiktok">Copy</button></div>
+        <ol class="how" start="3"><li>Turn on the scopes user.info.basic, user.info.profile and video.publish.</li></ol>
+        <div class="two">
+          <div><label class="lbl" for="tiktok_client_key">Client key</label><input type="text" id="tiktok_client_key" name="tiktok_client_key"></div>
+          <div><label class="lbl" for="tiktok_client_secret">Client secret</label><input type="password" id="tiktok_client_secret" name="tiktok_client_secret"></div>
+        </div>
+      </section>
+
+      <section class="card" id="setup-online" aria-labelledby="h-o">
+        <div class="card-head"><h3 id="h-o">4. Post with your PC off</h3><span class="tag" data-state="online"></span></div>
+        <p class="muted">A free GitHub job checks every 5 minutes and posts anything that’s due, so you can close Cuepost and shut down.</p>
+        <label class="toggle"><input type="checkbox" id="online"><span>Post from GitHub, so posts go out even when my PC is off</span></label>
+        <div id="repoWrap" hidden>
+          <label class="lbl" for="github_repo">GitHub repo</label>
+          <input type="text" id="github_repo" name="github_repo" placeholder="SanketParab3004/Cuepost">
+          <p class="help">Cuepost sends the keys this job needs to the repo’s encrypted secrets, using the GitHub sign-in already on this PC.</p>
+        </div>
+      </section>
+
+      <div class="savebar">
+        <button class="btn primary" type="submit">Save keys</button>
+        <span id="cfgMsg" role="status" class="muted"></span>
+      </div>
+
+      <section class="card" id="setup-accounts" aria-labelledby="h-a" style="margin-top:var(--s5)">
+        <div class="card-head"><h3 id="h-a">5. Connect your accounts</h3><span class="tag" data-state="accounts"></span></div>
+        <p class="muted">Save your keys first. Each button opens the platform’s sign-in, then brings you back here.</p>
+        <div class="chips" id="connect" style="margin-top:var(--s4)"></div>
+        <div id="accts" style="margin-top:var(--s4)"></div>
+      </section>
+    </form>
+  </div>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
-const ICON = {youtube:'YouTube', instagram:'Instagram', facebook:'Facebook', tiktok:'TikTok'};
-let S = null, media = null, uploading = false, firstLoad = true;
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NAME = {youtube:'YouTube', instagram:'Instagram', facebook:'Facebook', tiktok:'TikTok'};
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+let S = null, C = null, media = null, uploading = false, filter = 'upcoming', dayPick = null, loaded = false;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const timeOf = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
 
 async function api(path, body) {
   const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})});
-  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Request failed'); return j;
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.'); return j;
+}
+
+// Raw platform errors are kept, but each gets one plain sentence first.
+function plain(msg) {
+  const m = msg.toLowerCase();
+  if (m.includes('disconnected')) return 'This account was removed. Add it again in Setup, then retry.';
+  if (m.includes('interrupted')) return 'Posting was cut off. Check the platform; retry only if the post is missing.';
+  if (m.includes('quota')) return 'YouTube\'s daily upload limit was reached. Retry tomorrow.';
+  if (m.includes('expired') || m.includes('-> 401') || m.includes('oauth') || m.includes('invalid_grant')) return 'The login for this account expired. Reconnect it in Setup, then retry.';
+  if (m.includes('rejected the video') || m.includes('failed to upload')) return 'The platform didn\'t accept this video. Check its length and size, then retry.';
+  if (m.includes('took over')) return 'The platform was still processing the video. Check the app before retrying.';
+  if (m.includes('-> 5')) return 'The platform had a problem on its side. Retry in a few minutes.';
+  if (m.includes('google drive')) return 'Couldn\'t reach your Google Drive. Check your internet, then retry.';
+  return 'This one didn\'t go through. Retry, or see the details.';
+}
+
+function setupSteps() {
+  const c = C || {}, s = S || {channels:[]};
+  return {
+    google: !!(c.google_client_id && c.google_client_secret_set),
+    meta: !!(c.meta_app_id && c.meta_app_secret_set),
+    tiktok: !!(c.tiktok_client_key && c.tiktok_client_secret_set),
+    online: !!c.github_repo,
+    accounts: !!(s.drive && s.channels.length),
+  };
 }
 
 async function refresh() {
-  try { S = await (await fetch('/api/state')).json(); } catch { $('drive').textContent = 'App not running'; return; }
-  const c = S.config, miss = [];
-  if (!c.google) miss.push('Google'); if (!c.meta) miss.push('Meta'); if (!c.tiktok) miss.push('TikTok');
-  const notes = [S.error, miss.length && miss.length < 3 ? `Not set up yet: ${miss.join(', ')}. Click Setup to add them.` : ''].filter(Boolean);
-  $('setup').hidden = !notes.length; $('setup').textContent = notes.join(' ');
-  if (miss.length === 3 && firstLoad) openSetup();
-  firstLoad = false;
-  $('drive').innerHTML = (S.drive ? `Saving to Google Drive · ${esc(S.drive.email)}` : 'Google Drive not connected') +
-    (S.online ? ' · Posting runs online, your PC can be off' : ' · Posts go out while this app is open');
+  try { [S, C] = await Promise.all([fetch('/api/state').then(r => r.json()), fetch('/api/config').then(r => r.json())]); }
+  catch { $('drive').textContent = 'Cuepost isn\'t running. Start it with start.bat.'; return; }
+  loaded = true;
+  const st = setupSteps(), done = Object.values(st).filter(Boolean).length;
+  $('setupCount').textContent = done < 5 ? `${done}/5` : '';
+  $('progressText').textContent = done === 5 ? 'All set. You can come back any time.' : `${done} of 5 done`;
+  $('meter').style.transform = `scaleX(${done / 5})`;
+  document.querySelectorAll('#railList li').forEach(li => { const ok = st[li.dataset.step], m = li.querySelector('.mark'); li.classList.toggle('ok', ok); m.textContent = ok ? '✓' : m.dataset.n; });
+  document.querySelectorAll('[data-state]').forEach(t => { const ok = st[t.dataset.state]; t.textContent = ok ? 'Done' : 'Not set'; t.classList.toggle('done', ok); });
+
+  $('drive').innerHTML = !S.drive ? 'Google Drive isn\'t connected yet'
+    : `Saving to <b>${esc(S.drive.email || 'Google Drive')}</b>. ` + (S.online ? 'Posts go out even with your PC off.' : 'Posts go out while Cuepost is open.');
+
+  const anyKeys = st.google || st.meta || st.tiktok;
+  const note = S.error ? {bad:true, text:'Couldn\'t reach your Google Drive. Check your internet; Cuepost keeps trying.'}
+    : !anyKeys ? {text:'Welcome. Add your keys in Setup first. It takes about 30 minutes, once.', go:'Open Setup'}
+    : !st.google ? {text:'Add your Google keys in Setup. Cuepost keeps your videos in Google Drive, so it needs those first.', go:'Open Setup', href:'#setup-google'}
+    : !S.drive ? {text:'One more step: connect Google Drive so Cuepost has somewhere to keep your videos.', go:'Connect accounts', href:'#setup-accounts'}
+    : !S.channels.length ? {text:'Connect at least one Instagram, Facebook, TikTok or YouTube account to post to.', go:'Connect accounts', href:'#setup-accounts'} : null;
+  $('notice').hidden = !note; $('notice').className = 'note' + (note && note.bad ? ' bad' : '');
+  if (note) $('notice').innerHTML = `<p>${esc(note.text)}</p>${note.go ? `<a class="btn" href="${note.href || '#setup'}">${note.go}</a>` : ''}`;
+
+  const c = S.config;
   $('connect').innerHTML =
     (c.google ? `<a class="btn" href="/connect/drive">${S.drive ? 'Reconnect' : 'Connect'} Google Drive</a><a class="btn" href="/connect/youtube">Add YouTube</a>` : '') +
-    (c.meta ? `<a class="btn" href="/connect/meta">Add Instagram / Facebook</a>` : '') +
-    (c.tiktok ? `<a class="btn" href="/connect/tiktok">Add TikTok</a>` : '');
-  $('accts').innerHTML = S.channels.map(ch => `<div class="acct"><span>${esc(ch.name)} <span class="tag">${ICON[ch.type]}</span></span>
-    <button data-rm="${esc(ch.key)}" aria-label="Remove ${esc(ch.name)}">Remove</button></div>`).join('') || '<p class="muted">No accounts yet.</p>';
+    (c.meta ? `<a class="btn" href="/connect/meta">Add Instagram and Facebook</a>` : '') +
+    (c.tiktok ? `<a class="btn" href="/connect/tiktok">Add TikTok</a>` : '') || '<p class="muted">Save your keys above and the buttons appear here.</p>';
+  $('accts').innerHTML = S.channels.map(ch => `<div class="acct"><span><b style="font-weight:500">${esc(ch.name)}</b> <span class="muted">${NAME[ch.type]}</span></span>
+    <button type="button" class="btn quiet" data-rm="${esc(ch.key)}" aria-label="Remove ${esc(ch.name)}">Remove</button></div>`).join('');
+
   const picked = new Set([...document.querySelectorAll('#pick input:checked')].map(i => i.value));
-  $('pick').innerHTML = S.channels.map(ch => `<label class="chk"><input type="checkbox" value="${esc(ch.key)}" ${picked.has(ch.key)?'checked':''}> ${esc(ch.name)} <span class="tag">${ICON[ch.type]}</span></label>`).join('') || 'Connect an account first.';
-  renderPosts(); update();
+  $('pick').innerHTML = S.channels.map(ch => `<label class="chip"><input type="checkbox" value="${esc(ch.key)}" ${picked.has(ch.key)?'checked':''}><span>${esc(ch.name)}<small>${NAME[ch.type]}</small></span></label>`).join('')
+    || '<p class="muted">No accounts yet. <a href="#setup-accounts">Connect one in Setup.</a></p>';
+  renderWeek(); renderPosts(); update();
+}
+
+function inFilter(p) {
+  if (filter === 'upcoming') return p.status === 'scheduled' || p.status === 'publishing';
+  if (filter === 'posted') return p.status === 'done';
+  return p.status === 'failed' || p.status === 'partial';
+}
+
+function renderWeek() {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const counts = {};
+  S.posts.filter(p => p.status === 'scheduled' || p.status === 'publishing').forEach(p => { const k = dayKey(new Date(p.at)); counts[k] = (counts[k] || 0) + 1; });
+  $('week').innerHTML = [...Array(7)].map((_, i) => {
+    const d = new Date(today); d.setDate(d.getDate() + i); const k = dayKey(d), n = counts[k] || 0;
+    return `<button type="button" class="day d${d.getDay()}" data-day="${k}" aria-pressed="${dayPick === k}" aria-label="${d.toLocaleDateString([], {weekday:'long', day:'numeric', month:'long'})}, ${n} post${n === 1 ? '' : 's'} due">
+      <span class="dn">${i === 0 ? 'Today' : DAYS[d.getDay()]}</span><span class="dd">${d.getDate()}</span><span class="dc">${n ? `${n} post${n === 1 ? '' : 's'}` : 'Free'}</span></button>`;
+  }).join('');
 }
 
 function renderPosts() {
-  const name = k => (S.channels.find(c => c.key === k) || {name:'Removed account'}).name;
-  $('posts').innerHTML = S.posts.map(p => {
-    const when = new Date(p.at).toLocaleString([], {dateStyle:'medium', timeStyle:'short'});
+  const name = k => { const c = S.channels.find(c => c.key === k); return c ? `${NAME[c.type]} ${c.name}` : 'Removed account'; };
+  const attn = S.posts.filter(p => p.status === 'failed' || p.status === 'partial').length;
+  $('attnCount').textContent = attn ? attn : '';
+  let list = S.posts.filter(inFilter);
+  if (dayPick) list = list.filter(p => dayKey(new Date(p.at)) === dayPick);
+  list.sort((a, b) => filter === 'upcoming' ? a.at.localeCompare(b.at) : b.at.localeCompare(a.at));
+  if (!list.length) {
+    const e = dayPick ? ['Nothing on this day', 'Pick another day, or click it again to see everything.']
+      : filter === 'upcoming' ? ['Nothing scheduled yet', 'Add a video on the left and pick when it goes out.']
+      : filter === 'posted' ? ['Nothing posted yet', 'Posts show here with a link once they\'re live.']
+      : ['All clear', 'Nothing needs your attention.'];
+    $('posts').innerHTML = `<div class="empty"><h3>${e[0]}</h3><p class="muted">${e[1]}</p></div>`; return;
+  }
+  const LABEL = {scheduled:'Scheduled', publishing:'Posting now', done:'Posted', partial:'Partly posted', failed:'Didn\'t post'};
+  let last = '';
+  $('posts').innerHTML = list.map(p => {
+    const d = new Date(p.at), g = d.toLocaleDateString([], {weekday:'long', day:'numeric', month:'long'});
+    const head = g !== last ? `<p class="group">${esc(g)}</p>` : ''; last = g;
     const res = p.channels.map(k => { const r = p.results[k];
-      if (!r) return `<div class="res">${esc(name(k))}: waiting</div>`;
-      return r.ok ? `<div class="res">${esc(name(k))}: ${esc(r.msg)}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">open</a>` : ''}</div>`
-                  : `<div class="res bad">${esc(name(k))}: ${esc(r.msg)}</div>`; }).join('');
-    const busy = p.status === 'publishing';
-    return `<div class="post"><div class="row"><strong>${esc(when)}</strong><span class="tag ${p.status}">${p.status}</span><span class="muted">${esc(p.media.name)}</span></div>
-      <p>${esc(p.caption || '(no caption)')}</p>${res}
-      <div class="row" style="margin-top:6px">${['failed','partial'].includes(p.status) ? `<button data-retry="${p.id}">Retry failed</button>` : ''}
-      ${busy ? '' : `<button data-del="${p.id}">Delete</button>`}</div></div>`;
-  }).join('') || 'No posts yet.';
+      if (!r) return `<div class="res"><span class="who">${esc(name(k))}</span><span class="muted">${p.status === 'publishing' ? 'uploading' : 'waiting'}</span></div>`;
+      if (r.ok) return `<div class="res"><span class="who">${esc(name(k))}</span><span>${esc(r.msg)}</span>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">Open post</a>` : ''}</div>`;
+      return `<div class="res bad"><span class="who">${esc(name(k))}</span><span>${esc(plain(r.msg))}</span><details><summary>Details</summary><pre>${esc(r.msg)}</pre></details></div>`;
+    }).join('');
+    const canRetry = p.status === 'failed' || p.status === 'partial', busy = p.status === 'publishing';
+    return `${head}<article class="post"><div class="time">${esc(timeOf(d))}</div>
+      <div><p class="cap">${esc(p.caption || 'No caption')}</p><p class="file">${esc(p.media.name)}</p><div class="results">${res}</div></div>
+      <div class="acts"><span class="tag ${p.status}">${LABEL[p.status] || p.status}</span>
+        ${canRetry ? `<button type="button" class="btn" data-retry="${p.id}">Retry failed</button>` : ''}
+        ${busy ? '' : `<button type="button" class="btn quiet" data-del="${p.id}" aria-label="Delete this post">Delete</button>`}</div></article>`;
+  }).join('');
 }
 
 function update() {
   const chosen = [...document.querySelectorAll('#pick input:checked')];
+  const later = document.querySelector('input[name=when]:checked').value === 'later';
+  $('laterWrap').hidden = !later;
   $('ytwrap').hidden = !chosen.some(i => i.value.startsWith('yt:'));
-  $('count').textContent = `${$('cap').value.length}/2200`;
-  $('go').textContent = $('at').value ? 'Schedule' : 'Post now';
-  if (S && S.online) $('whenhelp').textContent = "Leave empty to post now. Times are in your computer's time zone. Online posting checks every 5 minutes, so a post usually goes out within 5 to 15 minutes of its time.";
-  $('go').disabled = uploading || !media || !chosen.length || !S || !S.drive;
+  $('count').textContent = `${$('cap').value.length} of 2,200 characters`;
+  $('st-video').classList.toggle('done', !!media);
+  $('st-cap').classList.toggle('done', $('cap').value.trim().length > 0);
+  $('st-acc').classList.toggle('done', chosen.length > 0);
+  $('st-when').classList.toggle('done', !later || !!$('at').value);
+  $('whenhelp').textContent = later
+    ? (S && S.online ? 'Your computer\'s time zone. Usually goes out within 5 to 15 minutes of this time.' : 'Your computer\'s time zone. Keep Cuepost open until then.')
+    : (S && S.online ? 'Usually live within a few minutes.' : 'Goes out within a minute.');
+  $('go').textContent = later ? 'Schedule post' : 'Post now';
+  const why = !S || !S.drive ? 'Connect Google Drive in Setup first.' : uploading ? 'Wait for the video to finish uploading.'
+    : !media ? 'Choose a video to continue.' : !chosen.length ? 'Pick at least one account.' : later && !$('at').value ? 'Pick a date and time.'
+    : later && new Date($('at').value) < new Date() ? 'That time has passed. Pick a later one, or choose Right now.' : '';
+  $('whyoff').textContent = why; $('go').disabled = !!why;
 }
 
-$('file').onchange = () => {
-  const f = $('file').files[0]; media = null; update(); if (!f) return;
-  if (!S || !S.drive) { $('up').textContent = 'Connect Google Drive first.'; return; }
-  uploading = true; $('up').innerHTML = '<progress max="100" value="0" aria-label="Upload to Google Drive"></progress>';
+function upload(f) {
+  media = null; update(); if (!f) return;
+  if (!S || !S.drive) { $('up').innerHTML = '<p class="err">Connect Google Drive in Setup first.</p>'; return; }
+  const url = URL.createObjectURL(f);
+  uploading = true;
+  $('up').innerHTML = `<div class="picked" style="margin-top:var(--s3)"><video src="${url}" muted playsinline preload="metadata"></video>
+    <div><p class="name">${esc(f.name)}</p><p class="muted" id="upText">Uploading to Google Drive</p><div class="bar-track"><div class="bar-fill" id="upBar"></div></div></div>
+    <button type="button" class="btn quiet" id="change">Change</button></div>`;
+  $('change').onclick = () => $('file').click();
   const x = new XMLHttpRequest(); x.open('POST', '/api/media');
   x.setRequestHeader('Content-Type', f.type || 'video/mp4'); x.setRequestHeader('X-Filename', encodeURIComponent(f.name));
-  x.upload.onprogress = e => { const pr = $('up').querySelector('progress'); if (pr && e.lengthComputable) pr.value = e.loaded / e.total * 100; };
+  x.upload.onprogress = e => { if (e.lengthComputable && $('upBar')) { $('upBar').style.transform = `scaleX(${e.loaded / e.total})`; $('upText').textContent = `Uploading to Google Drive, ${Math.round(e.loaded / e.total * 100)}%`; } };
   x.onload = () => { uploading = false; let j = {}; try { j = JSON.parse(x.responseText); } catch {}
-    if (x.status === 200) { media = j; $('up').textContent = `Saved to Google Drive: ${j.name}`; } else $('up').textContent = 'Upload failed: ' + (j.error || x.status);
+    if (x.status === 200) { media = j; $('upText').textContent = 'Saved to Google Drive'; $('upBar').style.transform = 'scaleX(1)'; }
+    else $('upText').innerHTML = `<span class="err">Upload failed. ${esc(j.error || 'Try again.')}</span>`;
     update(); };
-  x.onerror = () => { uploading = false; $('up').textContent = 'Upload failed: connection lost'; update(); };
+  x.onerror = () => { uploading = false; $('upText').innerHTML = '<span class="err">Upload failed: the connection dropped. Choose the video again.</span>'; update(); };
   x.send(f);
-};
+}
+$('file').onchange = () => upload($('file').files[0]);
+['dragenter','dragover'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave','drop'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) upload(f); });
 
 $('go').onclick = async () => {
-  $('err').textContent = ''; $('go').disabled = true;
+  $('err').textContent = ''; $('go').disabled = true; const label = $('go').textContent; $('go').textContent = 'Saving';
   try {
-    const at = $('at').value ? new Date($('at').value).toISOString() : null;
+    const later = document.querySelector('input[name=when]:checked').value === 'later';
     await api('/api/posts', {caption: $('cap').value, yt_title: $('yt').value, media,
-      channels: [...document.querySelectorAll('#pick input:checked')].map(i => i.value), at});
-    media = null; $('file').value = ''; $('up').textContent = ''; $('cap').value = ''; $('yt').value = ''; $('at').value = '';
-    await refresh();
-  } catch (e) { $('err').textContent = e.message; update(); }
+      channels: [...document.querySelectorAll('#pick input:checked')].map(i => i.value), at: later ? new Date($('at').value).toISOString() : null});
+    media = null; $('file').value = ''; $('up').innerHTML = ''; $('cap').value = ''; $('yt').value = ''; $('at').value = '';
+    document.querySelector('input[name=when][value=now]').checked = true;
+    filter = 'upcoming'; syncFilters(); await refresh();
+    $('err').innerHTML = '';
+    $('whyoff').textContent = later ? 'Scheduled. It\'s in your queue.' : 'Sent. Watch it in your queue.';
+  } catch (e) { $('err').textContent = e.message; $('go').textContent = label; update(); }
 };
 
+function syncFilters() { document.querySelectorAll('.filters button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === filter)); }
 document.addEventListener('input', update);
-document.addEventListener('change', e => { if (e.target.closest('#pick')) update(); });
+document.addEventListener('change', e => { if (e.target.closest('#pick') || e.target.name === 'when') update(); });
 document.addEventListener('click', async e => {
+  const f = e.target.closest('.filters button');
+  if (f) { filter = f.dataset.f; dayPick = null; syncFilters(); renderWeek(); renderPosts(); return; }
+  const d = e.target.closest('.day');
+  if (d) { dayPick = dayPick === d.dataset.day ? null : d.dataset.day; filter = 'upcoming'; syncFilters(); renderWeek(); renderPosts(); return; }
   const b = e.target.closest('button'); if (!b) return;
   try {
-    if (b.dataset.rm && confirm('Remove this account from the app?')) await api(`/api/channels/${encodeURIComponent(b.dataset.rm)}/remove`);
-    else if (b.dataset.del && confirm('Delete this post? The video stays in your Google Drive.')) await api(`/api/posts/${b.dataset.del}/delete`);
-    else if (b.dataset.retry) await api(`/api/posts/${b.dataset.retry}/retry`);
+    if (b.dataset.rm && confirm('Remove this account from Cuepost? You can add it again later.')) await api(`/api/channels/${encodeURIComponent(b.dataset.rm)}/remove`);
+    else if (b.dataset.del && confirm('Delete this post from your queue? The video stays in your Google Drive.')) await api(`/api/posts/${b.dataset.del}/delete`);
+    else if (b.dataset.retry) { b.disabled = true; b.textContent = 'Retrying'; await api(`/api/posts/${b.dataset.retry}/retry`); }
     else return;
     refresh();
   } catch (err) { alert(err.message); }
 });
-async function openSetup() {
-  const c = await (await fetch('/api/config')).json();
+
+// Setup view
+function fillSetup() {
   for (const el of $('cfg').elements) {
     if (!el.name) continue;
-    if (el.type === 'password') { el.value = ''; el.placeholder = c[el.name + '_set'] ? 'Saved (leave empty to keep)' : ''; }
-    else el.value = c[el.name] || '';
+    if (el.type === 'password') { el.value = ''; el.placeholder = C[el.name + '_set'] ? 'Saved. Leave empty to keep it.' : ''; }
+    else el.value = C[el.name] || '';
   }
-  document.querySelectorAll('[data-redirect]').forEach(i => i.value = c.redirects[i.dataset.redirect]);
-  $('online').checked = !!c.github_repo; $('repoWrap').hidden = !c.github_repo;
-  $('cfgMsg').textContent = ''; $('setupWrap').hidden = false; $('h-setup').scrollIntoView();
+  document.querySelectorAll('[data-redirect]').forEach(i => i.value = C.redirects[i.dataset.redirect]);
+  $('online').checked = !!C.github_repo; $('repoWrap').hidden = !C.github_repo;
 }
-$('openSetup').onclick = openSetup;
-$('closeSetup').onclick = () => { $('setupWrap').hidden = true; };
 $('online').onchange = () => {
   $('repoWrap').hidden = !$('online').checked;
   if ($('online').checked && !$('github_repo').value) $('github_repo').value = 'SanketParab3004/Cuepost';
@@ -255,13 +580,26 @@ document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
   try { await navigator.clipboard.writeText(i.value); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); } catch {}
 });
 $('cfg').onsubmit = async e => {
-  e.preventDefault(); $('cfgMsg').textContent = 'Saving...';
+  e.preventDefault(); $('cfgMsg').textContent = 'Saving';
   const body = Object.fromEntries(new FormData($('cfg')));
   if (!$('online').checked) body.github_repo = '';
-  try { const msg = (await api('/api/config', body)).msg; await openSetup(); $('cfgMsg').textContent = msg; refresh(); }
+  try { const msg = (await api('/api/config', body)).msg; await refresh(); fillSetup(); $('cfgMsg').textContent = msg; }
   catch (err) { $('cfgMsg').textContent = err.message; }
 };
-refresh(); setInterval(() => { if (!uploading) refresh(); }, 10000);
+
+async function route() {
+  const setup = location.hash.startsWith('#setup');
+  $('view-posts').hidden = setup; $('view-setup').hidden = !setup;
+  for (const [t, on] of [['tab-posts', !setup], ['tab-setup', setup]]) on ? $(t).setAttribute('aria-current', 'page') : $(t).removeAttribute('aria-current');
+  if (setup) { if (!C) await refresh(); if (C) fillSetup(); const t = document.getElementById(location.hash.slice(1)); if (t && t.tagName === 'SECTION') t.scrollIntoView(); }
+}
+window.addEventListener('hashchange', route);
+(async () => {
+  await refresh();
+  if (!location.hash && C && !C.google_client_id && !C.meta_app_secret_set && !C.tiktok_client_key) location.hash = '#setup';
+  route();
+})();
+setInterval(() => { if (!uploading && !$('view-posts').hidden) refresh(); }, 10000);
 </script>
 </body>
 </html>

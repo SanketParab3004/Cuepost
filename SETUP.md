@@ -55,17 +55,19 @@ Without step 6, the app only posts while it's open on your PC.
 
 ## 6. Post with your PC off (GitHub, free)
 
-Your code is already in the private repo **github.com/SanketParab3004/postiz-drive**. It has a job that runs every 30 minutes and posts whatever is due.
+Your code is already in the public repo **github.com/SanketParab3004/postiz-drive**. It has a job that runs every 5 minutes and posts whatever is due. The code is public, but your keys are stored as encrypted GitHub secrets that nobody else can see. Your videos and logins stay in your own Google Drive.
 
 1. In `config.json`, set `"github_repo": "SanketParab3004/postiz-drive"`.
 2. Restart the app, then click **Connect Google Drive** (or **Reconnect** if you connected it before). This gives the app access to its hidden folder. When you reconnect, the app saves the keys the online job needs into your repo's secrets automatically, using the GitHub CLI (`gh`) that's already signed in on this PC.
    - If that step fails, run `python app.py --push-secrets` in this folder.
 3. Done. From now on, the PC app doesn't post anything itself. It's only for adding posts, so you can close it and turn your PC off.
    - **Post now** starts the online job straight away. It usually posts within 1 to 3 minutes.
-   - A scheduled post goes out within about 30 minutes after its time, because GitHub checks every 30 minutes and sometimes starts a few minutes late. If the exact minute matters, schedule it a little early.
+   - A scheduled post usually goes out within 5 to 15 minutes of its time. GitHub checks every 5 minutes, but it often starts scheduled jobs late when it's busy. If the exact minute matters, schedule it a little early.
    - To see what the job did, go to the repo's **Actions** tab. Each post's result also shows on the app page.
 
-**Cost:** free. Private repos get 2,000 free GitHub Actions minutes a month. This job uses about 1,500, at roughly one minute per check plus the time it spends posting. If you use Actions on other private repos too, you could run out. You can change `*/30` to `0 * * * *` (once an hour) in `.github/workflows/post.yml` to use half as much.
+**Cost:** free. GitHub Actions minutes are unlimited for public repos. GitHub normally switches off schedules in a public repo after 60 days without changes, but the job re-enables itself every run, so it keeps going.
+
+**Forks:** anyone can copy the code, but copies never get your secrets, and only you can run the job.
 
 **If you change keys later** (a new Google or TikTok secret), run `python app.py --push-secrets`.
 

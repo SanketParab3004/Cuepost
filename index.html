@@ -129,7 +129,7 @@ function update() {
   $('ytwrap').hidden = !chosen.some(i => i.value.startsWith('yt:'));
   $('count').textContent = `${$('cap').value.length}/2200`;
   $('go').textContent = $('at').value ? 'Schedule' : 'Post now';
-  if (S && S.online) $('whenhelp').textContent = "Leave empty to post now. Times are in your computer's time zone. Online posting checks every 30 minutes, so a post can go out up to about 30 minutes after its time.";
+  if (S && S.online) $('whenhelp').textContent = "Leave empty to post now. Times are in your computer's time zone. Online posting checks every 5 minutes, so a post usually goes out within 5 to 15 minutes of its time.";
   $('go').disabled = uploading || !media || !chosen.length || !S || !S.drive;
 }
 

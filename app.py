@@ -1,7 +1,7 @@
 # Postiz Drive: a small scheduler. Videos, the post list and platform logins live in Google Drive;
 # at post time each video is streamed from Drive to Instagram, Facebook, TikTok and YouTube.
 #   python app.py               -> the page at http://localhost:8792 (and posts while it runs, unless online posting is on)
-#   python app.py --once        -> post whatever is due, then exit (what GitHub Actions runs every 30 minutes)
+#   python app.py --once        -> post whatever is due, then exit (what GitHub Actions runs every 5 minutes)
 #   python app.py --push-secrets -> copy the keys the online poster needs into the GitHub repo's secrets
 import hashlib, http.server, json, os, secrets, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, uuid, webbrowser
 from datetime import datetime, timezone
@@ -471,7 +471,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
 
 def kick_online():
-    """'Post now' with online posting on: start the GitHub job right away instead of waiting up to 30 minutes."""
+    """'Post now' with online posting on: start the GitHub job right away instead of waiting for the next scheduled check."""
     threading.Thread(target=lambda: github('workflow', 'run', 'post.yml'), daemon=True).start()
 
 

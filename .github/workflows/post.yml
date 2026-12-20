@@ -1,11 +1,14 @@
 name: Post due videos
 on:
   schedule:
-    - cron: '*/30 * * * *'   # GitHub may start it a few minutes late
+    - cron: '*/5 * * * *'    # GitHub may start it a few minutes late
   workflow_dispatch:          # the app's "Post now" starts it right away
 concurrency:
   group: poster
   cancel-in-progress: false   # never stop a run in the middle of posting
+permissions:
+  contents: read
+  actions: write              # only for the keep-alive step below
 jobs:
   post:
     runs-on: ubuntu-latest
@@ -19,3 +22,8 @@ jobs:
           GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
           TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
           TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+      # GitHub switches off schedules in public repos after 60 days without commits; re-enabling resets that clock
+      - if: always()
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/post.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}

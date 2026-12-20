@@ -99,6 +99,10 @@ assert post_json('/api/posts', {'media': m, 'channels': ['ig:1'], 'caption': 'x'
 assert DRIVE['P']['posts'][0]['at'] == '2030-01-01T10:00:00Z' and DRIVE['P']['posts'][0]['status'] == 'scheduled'
 st = json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/api/state').read())
 assert len(st['posts']) == 1 and 'SECRET' not in json.dumps(st)
+pid = DRIVE['P']['posts'][0]['id']  # the page's Edit Post window
+assert post_json(f'/api/posts/{pid}/edit', {'caption': 'new', 'channels': ['ig:1'], 'at': '2030-01-02T10:00:00.000Z'}) == 200
+assert DRIVE['P']['posts'][0]['caption'] == 'new' and DRIVE['P']['posts'][0]['at'] == '2030-01-02T10:00:00Z'
+assert post_json(f'/api/posts/{pid}/edit', {'channels': []}) == 400
 srv.shutdown()
 
 # Setup screen: secrets saved but never sent back; blank secret keeps the old one; bad repo refused

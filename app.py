@@ -477,7 +477,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if parts[:2] == ['api', 'posts'] and len(parts) == 2:
                 return s.send(200, new_post(body))
             if parts[:2] == ['api', 'posts'] and len(parts) == 4:
-                post_action(parts[2], parts[3])
+                post_action(parts[2], parts[3], body)
                 return s.send(200, {'ok': True})
             if parts[:2] == ['api', 'channels'] and parts[3:] == ['remove']:
                 change_channels(lambda chs: chs.pop(urllib.parse.unquote(parts[2]), None))

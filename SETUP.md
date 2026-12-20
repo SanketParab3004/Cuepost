@@ -18,11 +18,11 @@ After saving, click **Connect Google Drive**, then add YouTube, Instagram / Face
 ## Every day
 
 1. Double-click `start.bat`.
-2. Choose a video. It uploads into your Google Drive.
-3. Write the caption and tick the accounts.
-4. Pick a time and click **Schedule**, or leave the time empty and click **Post now**.
+2. Click **Create Post**, or click an empty slot in the calendar to start at that time.
+3. Pick the channels at the top, write the caption, then click **Insert video**. It uploads into your Google Drive.
+4. Set the date and time and click **Add to calendar**, or click **Post now**.
 5. Close it and turn your PC off if you like. With online posting on, GitHub checks every 5 minutes, so posts usually go out within 5 to 15 minutes of their time. **Post now** starts the job straight away.
-6. Open Cuepost any time to see what posted or failed. **Retry failed** re-sends only to the platforms that failed.
+6. Green posts went out and red ones didn't. Click a post to edit it, or to see what happened; **Retry failed** re-sends only to the platforms that failed. The list button at the top right shows everything as a list.
 
 ## Limits from the platforms
 

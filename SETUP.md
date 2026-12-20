@@ -39,3 +39,7 @@ After saving, click **Connect Google Drive**, then add YouTube, Instagram / Face
 - The repo is public, but your keys are encrypted GitHub secrets that nobody else can see, and copies of the repo never get them.
 - If GitHub's free minutes or settings ever change, you can untick online posting in Setup. Cuepost then posts from your PC while the app is open.
 - Offline self-check: `python test_app.py`
+
+## Let Claude run Cuepost
+
+On the Setup tab, open **Let Claude run Cuepost** and copy the line for Claude Code, or the snippet for Claude Desktop. Claude can then check your queue, upload a video from your PC, write the caption, schedule it, and edit, cancel or retry posts. Signing in to accounts still happens in the app, because it needs a browser. The full list of tools is in README.md.

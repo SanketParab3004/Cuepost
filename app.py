@@ -19,8 +19,10 @@ pending_oauth = {}  # state -> (kind, pkce verifier)
 
 # ---------- small helpers ----------
 def now(): return datetime.now(timezone.utc)
-def iso(t): return t.strftime('%Y-%m-%dT%H:%M:%SZ')
-def parse(s): return datetime.fromisoformat(s.replace('Z', '+00:00'))
+def iso(t): return t.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+def parse(s):
+    t = datetime.fromisoformat(s.replace('Z', '+00:00'))
+    return t if t.tzinfo else t.astimezone()  # a time without a zone means this PC's local time
 
 def load(path, default):
     try:
@@ -329,7 +331,8 @@ def public_config():
     example = load(os.path.join(D, 'config.example.json'), {})  # pre-fills the Meta app ID
     return {**{k: CFG.get(k) or example.get(k, '') if k != 'github_repo' else CFG.get(k, '') for k in CFG_FIELDS if k not in SECRET_FIELDS},
             **{k + '_set': bool(CFG.get(k)) for k in SECRET_FIELDS},
-            'redirects': {p: f'{BASE}/oauth/{p}' for p in ('google', 'meta', 'tiktok')}}
+            'redirects': {p: f'{BASE}/oauth/{p}' for p in ('google', 'meta', 'tiktok')},
+            'mcp': {'python': sys.executable, 'server': os.path.join(D, 'mcp_server.py')}}
 
 def github(*args):
     return subprocess.run(['gh', *args, '-R', CFG['github_repo']], capture_output=True, text=True, timeout=60)
@@ -472,25 +475,9 @@ class H(http.server.BaseHTTPRequestHandler):
             if parts == ['api', 'config']:
                 return s.send(200, {'msg': save_config(body)})
             if parts[:2] == ['api', 'posts'] and len(parts) == 2:
-                if not body.get('media') or not body.get('channels'): raise ApiError('Pick a video and at least one account')
-                at = parse(body['at']) if body.get('at') else now()
-                p = {'id': uuid.uuid4().hex[:12], 'caption': body.get('caption', ''), 'yt_title': body.get('yt_title', ''),
-                     'media': {k: body['media'][k] for k in ('id', 'name', 'size', 'mime')}, 'channels': list(body['channels']),
-                     'at': iso(at), 'status': 'scheduled', 'results': {}, 'created': iso(now())}
-                change_posts(lambda posts: posts.append(p))
-                if ONLINE and at <= now(): kick_online()
-                return s.send(200, p)
+                return s.send(200, new_post(body))
             if parts[:2] == ['api', 'posts'] and len(parts) == 4:
-                def f(posts):
-                    p = next((x for x in posts if x['id'] == parts[2]), None)
-                    if not p: raise ApiError('Post not found')
-                    if p['status'] == 'publishing': raise ApiError('This post is being published right now')
-                    if parts[3] == 'delete': posts.remove(p)
-                    elif parts[3] == 'retry':  # only the platforms that failed are tried again
-                        p['results'] = {k: v for k, v in p['results'].items() if v.get('ok')}
-                        p['status'], p['at'] = 'scheduled', iso(now())
-                change_posts(f)
-                if ONLINE and parts[3] == 'retry': kick_online()
+                post_action(parts[2], parts[3])
                 return s.send(200, {'ok': True})
             if parts[:2] == ['api', 'channels'] and parts[3:] == ['remove']:
                 change_channels(lambda chs: chs.pop(urllib.parse.unquote(parts[2]), None))
@@ -500,6 +487,48 @@ class H(http.server.BaseHTTPRequestHandler):
             traceback.print_exc(); s.send(400, {'error': str(e)[:800]})
 
     def log_message(s, *a): pass
+
+
+# ---------- post actions, shared by the page and the Claude (MCP) tools ----------
+def new_post(body):
+    if not TOK.get('drive'): raise ApiError('Connect Google Drive first')
+    m = body.get('media') or {}
+    if not m.get('id') or not body.get('channels'): raise ApiError('Pick a video and at least one account')
+    unknown = [k for k in body['channels'] if k not in TOK['channels']] if TOK['channels'] else []
+    if unknown: raise ApiError(f'Unknown account(s): {", ".join(unknown)}')
+    at = parse(body['at']) if body.get('at') else now()
+    p = {'id': uuid.uuid4().hex[:12], 'caption': body.get('caption', '')[:2200], 'yt_title': body.get('yt_title', '')[:100],
+         'media': {k: m[k] for k in ('id', 'name', 'size', 'mime')}, 'channels': list(body['channels']),
+         'at': iso(at), 'status': 'scheduled', 'results': {}, 'created': iso(now())}
+    change_posts(lambda posts: posts.append(p))
+    if ONLINE and at <= now(): kick_online()
+    return p
+
+def post_action(pid, action, changes=None):
+    """delete, retry (only the failed platforms) or edit (a post that has not started yet)."""
+    def f(posts):
+        p = next((x for x in posts if x['id'] == pid), None)
+        if not p: raise ApiError('Post not found')
+        if p['status'] == 'publishing': raise ApiError('This post is being published right now')
+        if action == 'delete': posts.remove(p)
+        elif action == 'retry':
+            if p['status'] not in ('failed', 'partial'): raise ApiError('Only a failed or partly posted post can be retried')
+            p['results'] = {k: v for k, v in p['results'].items() if v.get('ok')}
+            p['status'], p['at'] = 'scheduled', iso(now())
+        elif action == 'edit':
+            if p['status'] != 'scheduled': raise ApiError('Only a post that has not gone out yet can be edited')
+            c = changes or {}
+            if 'caption' in c: p['caption'] = str(c['caption'])[:2200]
+            if 'yt_title' in c: p['yt_title'] = str(c['yt_title'])[:100]
+            if 'at' in c: p['at'] = iso(parse(c['at']) if c['at'] else now())
+            if 'channels' in c:
+                if not c['channels']: raise ApiError('A post needs at least one account')
+                p['channels'] = list(c['channels'])
+        else: raise ApiError('Unknown action')
+        return json.loads(json.dumps(p))
+    p = change_posts(f)
+    if ONLINE and action in ('retry', 'edit') and parse(p['at']) <= now(): kick_online()
+    return p
 
 def kick_online():
     """'Post now' with online posting on: start the GitHub job right away instead of waiting for the next scheduled check."""
@@ -519,6 +548,7 @@ if __name__ == '__main__':
     if TOK.get('drive'):
         try: drive_setup()
         except Exception as e: print('Drive not reachable right now:', e)
+    http.server.ThreadingHTTPServer.allow_reuse_address = False  # on Windows, True lets a second copy bind the same port
     try: srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H)
     except OSError:
         webbrowser.open(BASE); raise SystemExit('Already running')

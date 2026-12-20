@@ -282,6 +282,7 @@ input[readonly]{background:var(--color-paper-2);font-family:var(--font-mono);fon
         <li data-step="online"><a href="#setup-online"><span class="mark" data-n="4">4</span>Post with your PC off</a></li>
         <li data-step="accounts"><a href="#setup-accounts"><span class="mark" data-n="5">5</span>Connect your accounts</a></li>
       </ol>
+      <a class="btn quiet" href="#setup-claude" style="margin-top:var(--s2)">Let Claude run Cuepost</a>
       <p class="muted" style="margin-top:var(--s4)">Keys stay on this PC. You only need the platforms you use.</p>
     </aside>
 
@@ -354,6 +355,16 @@ input[readonly]{background:var(--color-paper-2);font-family:var(--font-mono);fon
         <p class="muted">Save your keys first. Each button opens the platform’s sign-in, then brings you back here.</p>
         <div class="chips" id="connect" style="margin-top:var(--s4)"></div>
         <div id="accts" style="margin-top:var(--s4)"></div>
+      </section>
+
+      <section class="card" id="setup-claude" aria-labelledby="h-c">
+        <div class="card-head"><h3 id="h-c">Optional: let Claude run Cuepost</h3></div>
+        <p class="muted">Claude can then check your queue, upload a video from this PC, write the caption, schedule, edit, cancel and retry posts for you. Your keys and logins are never shown to it.</p>
+        <label class="lbl" for="mcpCode">Claude Code: run this once in a terminal</label>
+        <div class="copy"><input type="text" readonly id="mcpCode" aria-label="Claude Code command"><button type="button" class="btn" data-copyid="mcpCode">Copy</button></div>
+        <label class="lbl" for="mcpDesk">Claude Desktop: in Settings, Developer, Edit config, paste this inside “mcpServers” and restart Claude</label>
+        <div class="copy"><input type="text" readonly id="mcpDesk" aria-label="Claude Desktop config"><button type="button" class="btn" data-copyid="mcpDesk">Copy</button></div>
+        <p class="help">Then ask Claude something like: post D:\Reels\snow.mp4 to Instagram and TikTok tomorrow at 7pm with this caption.</p>
       </section>
     </form>
   </div>
@@ -570,7 +581,13 @@ function fillSetup() {
   }
   document.querySelectorAll('[data-redirect]').forEach(i => i.value = C.redirects[i.dataset.redirect]);
   $('online').checked = !!C.github_repo; $('repoWrap').hidden = !C.github_repo;
+  $('mcpCode').value = `claude mcp add cuepost --scope user -- "${C.mcp.python}" "${C.mcp.server}"`;
+  $('mcpDesk').value = '"cuepost": ' + JSON.stringify({command: C.mcp.python, args: [C.mcp.server]});
 }
+document.querySelectorAll('[data-copyid]').forEach(b => b.onclick = async () => {
+  const i = $(b.dataset.copyid); i.select();
+  try { await navigator.clipboard.writeText(i.value); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); } catch {}
+});
 $('online').onchange = () => {
   $('repoWrap').hidden = !$('online').checked;
   if ($('online').checked && !$('github_repo').value) $('github_repo').value = 'SanketParab3004/Cuepost';

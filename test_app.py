@@ -1,0 +1,109 @@
+# Offline self-check: python test_app.py  (no network, no real accounts)
+import io, json, os, subprocess, sys, threading, urllib.request, urllib.error
+from datetime import timedelta
+import app
+
+MB = 1024 * 1024
+
+# TikTok chunk plan
+assert app.tiktok_chunks(3 * MB) == (3 * MB, 1)
+assert app.tiktok_chunks(64 * MB) == (64 * MB, 1)
+assert app.tiktok_chunks(95 * MB) == (10 * MB, 9)  # last chunk carries 15 MB
+
+# scheduling and crash recovery: only a stale claim is given up, a running one is left alone
+t = app.now()
+posts = [{'id': 'a', 'status': 'scheduled', 'at': app.iso(t - timedelta(minutes=1))},
+         {'id': 'b', 'status': 'scheduled', 'at': app.iso(t + timedelta(hours=1))},
+         {'id': 'c', 'status': 'done', 'at': app.iso(t - timedelta(days=1))}]
+assert [p['id'] for p in app.due(posts, t)] == ['a']
+busy = [{'status': 'publishing', 'at': app.iso(t), 'claimed': app.iso(t - timedelta(minutes=5)), 'channels': ['x'], 'results': {}},
+        {'status': 'publishing', 'at': app.iso(t), 'claimed': app.iso(t - timedelta(hours=2)), 'channels': ['x', 'y'], 'results': {'x': {'ok': True}}}]
+app.recover(busy, t)
+assert busy[0]['status'] == 'publishing' and busy[1]['status'] == 'partial' and busy[1]['results']['y']['ok'] is False
+
+# Drive resumable upload: chunk ranges and the 308 handshake
+calls = []
+def fake_req(method, url, data=None, headers=None, **kw):
+    calls.append((method, headers))
+    if method == 'POST': return 200, {'Location': 'https://up/session'}, {}
+    end = int(headers['Content-Range'].split('-')[1].split('/')[0]); total = int(headers['Content-Range'].split('/')[1])
+    return (200, {}, {'id': 'F1', 'name': 'v.mp4', 'size': str(total)}) if end == total - 1 else (308, {}, {})
+app.req, app.gauth = fake_req, lambda: {}
+app.TOK['drive'] = {'media_folder': 'M', 'posts_file': 'P', 'channels_file': 'C', 'refresh_token': 'R'}
+size = 20 * MB + 5
+r = app.drive_upload_stream('v.mp4', 'video/mp4', size, io.BytesIO(b'x' * size).read)
+assert r == {'id': 'F1', 'name': 'v.mp4', 'size': size, 'mime': 'video/mp4'}, r
+assert [h['Content-Range'] for m, h in calls if m == 'PUT'] == [f'bytes 0-{8*MB-1}/{size}', f'bytes {8*MB}-{16*MB-1}/{size}', f'bytes {16*MB}-{size-1}/{size}']
+
+# Instagram: resumable container -> upload -> poll -> publish
+seq = []
+def ig_req(method, url, data=None, headers=None, form=None, **kw):
+    seq.append(url.split('?')[0].split('/v25.0/')[-1])
+    if url.endswith('/media') and method == 'POST': return 200, {}, {'id': 'C1'}
+    if 'rupload' in url: assert headers['file_size'] == '10' and headers['Authorization'] == 'OAuth T'; return 200, {}, {'success': True}
+    if 'status_code' in url: return 200, {}, {'status_code': 'FINISHED'}
+    if 'media_publish' in url: return 200, {}, {'id': 'M1'}
+    return 200, {}, {'permalink': 'https://instagram.com/reel/x'}
+app.req, app.drive_open = ig_req, lambda fid: io.BytesIO(b'0123456789')
+post = {'caption': 'hi', 'media': {'id': 'F1', 'name': 'v.mp4', 'size': 10, 'mime': 'video/mp4'}}
+assert app.publish_instagram({'id': 'IG', 'token': 'T'}, post) == 'https://instagram.com/reel/x'
+assert seq == ['IG/media', 'C1', 'C1', 'IG/media_publish', 'M1'], seq
+
+# Fake Drive for the post list and logins
+DRIVE = {'P': {'posts': []}, 'C': {'channels': {'ig:1': {'type': 'instagram', 'name': '@me', 'token': 'SECRET'},
+                                                'yt:1': {'type': 'youtube', 'name': 'Me', 'refresh_token': 'SECRET'}}}}
+app.read_json = lambda fid, default: json.loads(json.dumps(DRIVE.get(fid, default)))
+app.write_json = lambda fid, data: DRIVE.__setitem__(fid, json.loads(json.dumps(data)))
+def add_post(pid, minutes_ago=1, channels=('ig:1', 'yt:1')):
+    DRIVE['P']['posts'].append({'id': pid, 'caption': '', 'channels': list(channels), 'results': {}, 'status': 'scheduled',
+                                'at': app.iso(app.now() - timedelta(minutes=minutes_ago)), 'media': post['media']})
+stored = lambda pid: next(p for p in DRIVE['P']['posts'] if p['id'] == pid)
+
+# run_due: one platform fails, one works -> partial; a post added meanwhile survives; a second run does not repost
+hits = []
+def yt_fail(ch, p):
+    hits.append('yt'); add_post('late', minutes_ago=-60)  # the PC adds a post while the online poster is busy
+    raise app.ApiError('quota')
+app.PUBLISH = {'instagram': lambda ch, p: hits.append('ig') or 'https://ig', 'youtube': yt_fail}
+add_post('p1')
+app.run_due()
+assert stored('p1')['status'] == 'partial' and stored('p1')['results']['yt:1']['msg'] == 'quota', stored('p1')
+assert stored('late')['status'] == 'scheduled'
+app.run_due()
+assert hits == ['ig', 'yt'], hits
+# retry only re-sends the failed platform
+app.PUBLISH['youtube'] = lambda ch, p: hits.append('yt') or 'https://yt'
+p = stored('p1'); p['results'] = {k: v for k, v in p['results'].items() if v['ok']}; p['status'] = 'scheduled'
+app.run_due()
+assert stored('p1')['status'] == 'done' and hits == ['ig', 'yt', 'yt'], hits
+
+# TikTok token refresh is written back to Drive at once (TikTok can rotate refresh tokens)
+DRIVE['C']['channels']['tt:1'] = {'type': 'tiktok', 'name': 'T', 'refresh_token': 'old', 'expires': 0}
+app.CFG.update(tiktok_client_key='k', tiktok_client_secret='s')
+app.req = lambda *a, **k: (200, {}, {'access_token': 'A2', 'refresh_token': 'new', 'expires_in': 86400})
+app.load_channels()
+assert app.tiktok_token(app.TOK['channels']['tt:1']) == 'A2' and DRIVE['C']['channels']['tt:1']['refresh_token'] == 'new'
+
+# HTTP API: create a post, refuse foreign origins, never leak tokens
+DRIVE['P']['posts'] = []
+srv = app.http.server.ThreadingHTTPServer(('127.0.0.1', 0), app.H); port = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+def post_json(path, body, origin=app.BASE):
+    r = urllib.request.Request(f'http://127.0.0.1:{port}{path}', json.dumps(body).encode(), {'Content-Type': 'application/json', 'Origin': origin})
+    try: return urllib.request.urlopen(r).status
+    except urllib.error.HTTPError as e: return e.code
+m = post['media']
+assert post_json('/api/posts', {'media': m, 'channels': ['ig:1']}, origin='http://evil.example') == 403
+assert post_json('/api/posts', {'media': m, 'channels': []}) == 400
+assert post_json('/api/posts', {'media': m, 'channels': ['ig:1'], 'caption': 'x', 'at': '2030-01-01T10:00:00.000Z'}) == 200
+assert DRIVE['P']['posts'][0]['at'] == '2030-01-01T10:00:00Z' and DRIVE['P']['posts'][0]['status'] == 'scheduled'
+st = json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/api/state').read())
+assert len(st['posts']) == 1 and 'SECRET' not in json.dumps(st)
+srv.shutdown()
+
+# The online job exits cleanly when it has not been set up yet
+env = {k: v for k, v in os.environ.items() if not k.startswith(('GOOGLE_', 'TIKTOK_'))}
+env['GITHUB_ACTIONS'] = 'true'
+r = subprocess.run([sys.executable, 'app.py', '--once'], cwd=os.path.dirname(os.path.abspath(__file__)), env=env, capture_output=True, text=True)
+assert r.returncode == 0 and 'Not set up yet' in r.stdout, (r.returncode, r.stdout, r.stderr)
+print('all checks passed')

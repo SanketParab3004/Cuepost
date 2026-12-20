@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postiz Drive</title>
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--ink:#17201b;--mute:#5d6a62;--line:#dfe4e0;--accent:#1f7a4d;--bad:#b3261e;--warn:#9a6700;--r:12px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 24px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:1.15rem;margin:0}
+h2{font-size:1rem;margin:0 0 12px}
+main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:20px;padding:20px 24px;max-width:1200px;margin:auto}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:20px}
+label{display:block;font-weight:600;margin:14px 0 6px}
+textarea,input[type=text],input[type=datetime-local]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+textarea{min-height:120px;resize:vertical}
+button,.btn{display:inline-block;border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer;text-decoration:none}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.muted{color:var(--mute);font-size:.875rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chk{display:flex;gap:8px;align-items:center;font-weight:400;margin:6px 0}
+.acct{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.tag{font-size:.75rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.tag.done{color:var(--accent);border-color:var(--accent)}
+.tag.failed{color:var(--bad);border-color:var(--bad)}
+.tag.partial,.tag.publishing{color:var(--warn);border-color:var(--warn)}
+.post{border-top:1px solid var(--line);padding:12px 0}
+.post p{margin:4px 0;white-space:pre-wrap;word-break:break-word}
+.res{font-size:.875rem;margin:2px 0}
+.res.bad{color:var(--bad)}
+progress{width:100%}
+#err{color:var(--bad);margin-top:10px;min-height:1em}
+.banner{background:#fff7e0;border:1px solid #f0d58a;border-radius:var(--r);padding:12px 16px;margin:16px 24px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Postiz Drive</h1>
+  <span id="drive" class="muted"></span>
+</header>
+<div id="setup" class="banner" hidden></div>
+<main>
+  <div>
+    <section aria-labelledby="h-new">
+      <h2 id="h-new">New post</h2>
+      <label for="file">Video</label>
+      <input id="file" type="file" accept="video/*">
+      <div id="up" class="muted" aria-live="polite"></div>
+      <label for="cap">Caption <span id="count" class="muted"></span></label>
+      <textarea id="cap" maxlength="2200"></textarea>
+      <div id="ytwrap" hidden>
+        <label for="yt">YouTube title</label>
+        <input id="yt" type="text" maxlength="100" placeholder="First line of the caption if left empty">
+      </div>
+      <fieldset style="border:0;padding:0;margin:0">
+        <legend style="font-weight:600;margin:14px 0 6px">Post to</legend>
+        <div id="pick" class="muted">Connect an account first.</div>
+      </fieldset>
+      <label for="at">When</label>
+      <input id="at" type="datetime-local">
+      <p class="muted" style="margin:4px 0 0" id="whenhelp">Leave empty to post now. Times are in your computer's time zone.</p>
+      <div class="row" style="margin-top:14px"><button id="go" class="primary" disabled>Post now</button></div>
+      <div id="err" role="alert"></div>
+    </section>
+    <section aria-labelledby="h-acc">
+      <h2 id="h-acc">Accounts</h2>
+      <div class="row" id="connect"></div>
+      <div id="accts" style="margin-top:12px"></div>
+    </section>
+  </div>
+  <section aria-labelledby="h-posts">
+    <h2 id="h-posts">Posts</h2>
+    <div id="posts" class="muted">No posts yet.</div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const ICON = {youtube:'YouTube', instagram:'Instagram', facebook:'Facebook', tiktok:'TikTok'};
+let S = null, media = null, uploading = false;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(path, body) {
+  const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Request failed'); return j;
+}
+
+async function refresh() {
+  try { S = await (await fetch('/api/state')).json(); } catch { $('drive').textContent = 'App not running'; return; }
+  const c = S.config, miss = [];
+  if (!c.google) miss.push('Google'); if (!c.meta) miss.push('Meta'); if (!c.tiktok) miss.push('TikTok');
+  const notes = [S.error, miss.length ? `Not set up yet in config.json: ${miss.join(', ')}. See SETUP.md.` : ''].filter(Boolean);
+  $('setup').hidden = !notes.length; $('setup').textContent = notes.join(' ');
+  $('drive').innerHTML = (S.drive ? `Saving to Google Drive · ${esc(S.drive.email)}` : 'Google Drive not connected') +
+    (S.online ? ' · Posting runs online, your PC can be off' : ' · Posts go out while this app is open');
+  $('connect').innerHTML =
+    (c.google ? `<a class="btn" href="/connect/drive">${S.drive ? 'Reconnect' : 'Connect'} Google Drive</a><a class="btn" href="/connect/youtube">Add YouTube</a>` : '') +
+    (c.meta ? `<a class="btn" href="/connect/meta">Add Instagram / Facebook</a>` : '') +
+    (c.tiktok ? `<a class="btn" href="/connect/tiktok">Add TikTok</a>` : '');
+  $('accts').innerHTML = S.channels.map(ch => `<div class="acct"><span>${esc(ch.name)} <span class="tag">${ICON[ch.type]}</span></span>
+    <button data-rm="${esc(ch.key)}" aria-label="Remove ${esc(ch.name)}">Remove</button></div>`).join('') || '<p class="muted">No accounts yet.</p>';
+  const picked = new Set([...document.querySelectorAll('#pick input:checked')].map(i => i.value));
+  $('pick').innerHTML = S.channels.map(ch => `<label class="chk"><input type="checkbox" value="${esc(ch.key)}" ${picked.has(ch.key)?'checked':''}> ${esc(ch.name)} <span class="tag">${ICON[ch.type]}</span></label>`).join('') || 'Connect an account first.';
+  renderPosts(); update();
+}
+
+function renderPosts() {
+  const name = k => (S.channels.find(c => c.key === k) || {name:'Removed account'}).name;
+  $('posts').innerHTML = S.posts.map(p => {
+    const when = new Date(p.at).toLocaleString([], {dateStyle:'medium', timeStyle:'short'});
+    const res = p.channels.map(k => { const r = p.results[k];
+      if (!r) return `<div class="res">${esc(name(k))}: waiting</div>`;
+      return r.ok ? `<div class="res">${esc(name(k))}: ${esc(r.msg)}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">open</a>` : ''}</div>`
+                  : `<div class="res bad">${esc(name(k))}: ${esc(r.msg)}</div>`; }).join('');
+    const busy = p.status === 'publishing';
+    return `<div class="post"><div class="row"><strong>${esc(when)}</strong><span class="tag ${p.status}">${p.status}</span><span class="muted">${esc(p.media.name)}</span></div>
+      <p>${esc(p.caption || '(no caption)')}</p>${res}
+      <div class="row" style="margin-top:6px">${['failed','partial'].includes(p.status) ? `<button data-retry="${p.id}">Retry failed</button>` : ''}
+      ${busy ? '' : `<button data-del="${p.id}">Delete</button>`}</div></div>`;
+  }).join('') || 'No posts yet.';
+}
+
+function update() {
+  const chosen = [...document.querySelectorAll('#pick input:checked')];
+  $('ytwrap').hidden = !chosen.some(i => i.value.startsWith('yt:'));
+  $('count').textContent = `${$('cap').value.length}/2200`;
+  $('go').textContent = $('at').value ? 'Schedule' : 'Post now';
+  if (S && S.online) $('whenhelp').textContent = "Leave empty to post now. Times are in your computer's time zone. Online posting checks every 30 minutes, so a post can go out up to about 30 minutes after its time.";
+  $('go').disabled = uploading || !media || !chosen.length || !S || !S.drive;
+}
+
+$('file').onchange = () => {
+  const f = $('file').files[0]; media = null; update(); if (!f) return;
+  if (!S || !S.drive) { $('up').textContent = 'Connect Google Drive first.'; return; }
+  uploading = true; $('up').innerHTML = '<progress max="100" value="0" aria-label="Upload to Google Drive"></progress>';
+  const x = new XMLHttpRequest(); x.open('POST', '/api/media');
+  x.setRequestHeader('Content-Type', f.type || 'video/mp4'); x.setRequestHeader('X-Filename', encodeURIComponent(f.name));
+  x.upload.onprogress = e => { const pr = $('up').querySelector('progress'); if (pr && e.lengthComputable) pr.value = e.loaded / e.total * 100; };
+  x.onload = () => { uploading = false; let j = {}; try { j = JSON.parse(x.responseText); } catch {}
+    if (x.status === 200) { media = j; $('up').textContent = `Saved to Google Drive: ${j.name}`; } else $('up').textContent = 'Upload failed: ' + (j.error || x.status);
+    update(); };
+  x.onerror = () => { uploading = false; $('up').textContent = 'Upload failed: connection lost'; update(); };
+  x.send(f);
+};
+
+$('go').onclick = async () => {
+  $('err').textContent = ''; $('go').disabled = true;
+  try {
+    const at = $('at').value ? new Date($('at').value).toISOString() : null;
+    await api('/api/posts', {caption: $('cap').value, yt_title: $('yt').value, media,
+      channels: [...document.querySelectorAll('#pick input:checked')].map(i => i.value), at});
+    media = null; $('file').value = ''; $('up').textContent = ''; $('cap').value = ''; $('yt').value = ''; $('at').value = '';
+    await refresh();
+  } catch (e) { $('err').textContent = e.message; update(); }
+};
+
+document.addEventListener('input', update);
+document.addEventListener('change', e => { if (e.target.closest('#pick')) update(); });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.rm && confirm('Remove this account from the app?')) await api(`/api/channels/${encodeURIComponent(b.dataset.rm)}/remove`);
+    else if (b.dataset.del && confirm('Delete this post? The video stays in your Google Drive.')) await api(`/api/posts/${b.dataset.del}/delete`);
+    else if (b.dataset.retry) await api(`/api/posts/${b.dataset.retry}/retry`);
+    else return;
+    refresh();
+  } catch (err) { alert(err.message); }
+});
+refresh(); setInterval(() => { if (!uploading) refresh(); }, 10000);
+</script>
+</body>
+</html>

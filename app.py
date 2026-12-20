@@ -1,0 +1,498 @@
+# Postiz Drive: a small scheduler. Videos, the post list and platform logins live in Google Drive;
+# at post time each video is streamed from Drive to Instagram, Facebook, TikTok and YouTube.
+#   python app.py               -> the page at http://localhost:8792 (and posts while it runs, unless online posting is on)
+#   python app.py --once        -> post whatever is due, then exit (what GitHub Actions runs every 30 minutes)
+#   python app.py --push-secrets -> copy the keys the online poster needs into the GitHub repo's secrets
+import hashlib, http.server, json, os, secrets, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, uuid, webbrowser
+from datetime import datetime, timezone
+
+D = os.path.dirname(os.path.abspath(__file__))
+PORT = 8792
+BASE = f'http://localhost:{PORT}'
+ORIGINS = {BASE, f'http://127.0.0.1:{PORT}'}
+GRAPH = 'https://graph.facebook.com/v25.0'
+CFG_FILE, TOK_FILE = os.path.join(D, 'config.json'), os.path.join(D, 'tokens.json')
+FOLDER = 'Postiz Drive'
+lock = threading.RLock()
+pending_oauth = {}  # state -> (kind, pkce verifier)
+
+
+# ---------- small helpers ----------
+def now(): return datetime.now(timezone.utc)
+def iso(t): return t.strftime('%Y-%m-%dT%H:%M:%SZ')
+def parse(s): return datetime.fromisoformat(s.replace('Z', '+00:00'))
+
+def load(path, default):
+    try:
+        with open(path, encoding='utf-8') as f: return json.load(f)
+    except FileNotFoundError: return default
+
+def save(path, data):
+    with open(path + '.tmp', 'w', encoding='utf-8') as f: json.dump(data, f, indent=1)
+    os.replace(path + '.tmp', path)
+
+CFG = load(CFG_FILE, {})
+for _k in ('google_client_id', 'google_client_secret', 'meta_app_id', 'meta_app_secret', 'tiktok_client_key', 'tiktok_client_secret'):
+    if os.environ.get(_k.upper()): CFG[_k] = os.environ[_k.upper()]  # GitHub secrets arrive as env vars
+CLOUD = os.environ.get('GITHUB_ACTIONS') == 'true'
+ONLINE = bool(CFG.get('github_repo'))  # on the PC: GitHub does the posting, so the PC must not post too
+TOK = {'drive': load(TOK_FILE, {}).get('drive'), 'channels': {}}
+if os.environ.get('GOOGLE_DRIVE_REFRESH_TOKEN'): TOK['drive'] = {'refresh_token': os.environ['GOOGLE_DRIVE_REFRESH_TOKEN']}
+
+def save_drive_login():
+    """Only the Drive login is kept on the PC. Platform logins live in Drive's hidden app folder so the online poster can use them."""
+    if not CLOUD: save(TOK_FILE, {'drive': TOK['drive']})
+
+class ApiError(Exception): pass
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None  # Drive answers 308 mid-upload; we want it, not a redirect
+_opener = urllib.request.build_opener(_NoRedirect)
+
+def req(method, url, data=None, headers=None, form=None, js=None, ok=(200, 201, 204), timeout=120, stream=False):
+    """HTTP call. Returns (status, headers, parsed body) or the open response when stream=True."""
+    headers = dict(headers or {})
+    if form is not None:
+        data = urllib.parse.urlencode(form).encode(); headers['Content-Type'] = 'application/x-www-form-urlencoded'
+    if js is not None:
+        data = json.dumps(js).encode(); headers.setdefault('Content-Type', 'application/json; charset=UTF-8')
+    r = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        resp = _opener.open(r, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        resp = e
+    if resp.status not in ok:
+        body = resp.read().decode('utf-8', 'replace')[:1500]
+        raise ApiError(f'{method} {url.split("?")[0]} -> {resp.status}: {body}')
+    if stream: return resp
+    raw = resp.read()
+    try: body = json.loads(raw) if raw else {}
+    except ValueError: body = raw.decode('utf-8', 'replace')
+    return resp.status, resp.headers, body
+
+
+# ---------- Google (Drive + YouTube share one OAuth client) ----------
+GOOGLE_SCOPES = {
+    'drive': 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata openid email',
+    'youtube': 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly',
+}
+
+def google_token(entry):
+    if entry.get('expires', 0) < time.time() + 120:
+        _, _, b = req('POST', 'https://oauth2.googleapis.com/token', form={
+            'client_id': CFG['google_client_id'], 'client_secret': CFG['google_client_secret'],
+            'refresh_token': entry['refresh_token'], 'grant_type': 'refresh_token'})
+        entry['access_token'], entry['expires'] = b['access_token'], time.time() + b['expires_in']
+    return entry['access_token']
+
+def gauth(): return {'Authorization': 'Bearer ' + google_token(TOK['drive'])}
+
+def drive_find_or_create(name, parent=None, mime='application/vnd.google-apps.folder'):
+    q = f"name='{name}' and trashed=false" + (f" and '{parent}' in parents" if parent else '')
+    _, _, b = req('GET', 'https://www.googleapis.com/drive/v3/files?' + urllib.parse.urlencode({'q': q, 'fields': 'files(id)'}), headers=gauth())
+    if b['files']: return b['files'][0]['id']
+    meta = {'name': name, 'mimeType': mime, **({'parents': [parent]} if parent else {})}
+    _, _, b = req('POST', 'https://www.googleapis.com/drive/v3/files?fields=id', js=meta, headers=gauth())
+    return b['id']
+
+def drive_json_file(name, parent, default):
+    params = {'q': f"name='{name}' and trashed=false and '{parent}' in parents", 'fields': 'files(id)'}
+    if parent == 'appDataFolder': params['spaces'] = 'appDataFolder'
+    _, _, b = req('GET', 'https://www.googleapis.com/drive/v3/files?' + urllib.parse.urlencode(params), headers=gauth())
+    if b['files']: return b['files'][0]['id']
+    _, _, b = req('POST', 'https://www.googleapis.com/drive/v3/files?fields=id', js={'name': name, 'parents': [parent], 'mimeType': 'application/json'}, headers=gauth())
+    write_json(b['id'], default)
+    return b['id']
+
+def read_json(fid, default):
+    _, _, b = req('GET', f'https://www.googleapis.com/drive/v3/files/{fid}?alt=media', headers=gauth())
+    return b if isinstance(b, dict) and b else default
+
+def write_json(fid, data):
+    req('PATCH', f'https://www.googleapis.com/upload/drive/v3/files/{fid}?uploadType=media',
+        data=json.dumps(data, indent=1).encode(), headers={**gauth(), 'Content-Type': 'application/json'})
+
+def drive_setup():
+    d = TOK['drive']
+    d['folder'] = drive_find_or_create(FOLDER)
+    d['media_folder'] = drive_find_or_create('media', d['folder'])
+    d['posts_file'] = drive_json_file('posts.json', d['folder'], {'posts': []})
+    d['channels_file'] = drive_json_file('channels.json', 'appDataFolder', {'channels': {}})  # hidden, only this app can read it
+    save_drive_login()
+
+def drive_upload_stream(name, mime, size, read):
+    """Resumable upload into Drive's media folder, 8 MiB at a time. read(n) returns the next n bytes."""
+    _, h, _ = req('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size',
+                  js={'name': name, 'parents': [TOK['drive']['media_folder']]},
+                  headers={**gauth(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': str(size)})
+    url, sent, CH = h['Location'], 0, 32 * 256 * 1024  # Drive chunks must be multiples of 256 KiB
+    while True:
+        chunk = read(min(CH, size - sent))
+        if not chunk: raise ApiError('upload stream ended early')
+        end = sent + len(chunk) - 1
+        rng = f'bytes {sent}-{end}/{size}'
+        status, _, b = req('PUT', url, data=chunk, headers={'Content-Range': rng, 'Content-Length': str(len(chunk))}, ok=(200, 201, 308), timeout=600)
+        sent += len(chunk)
+        if status != 308: return {'id': b['id'], 'name': b['name'], 'size': int(b['size']), 'mime': mime}
+
+def drive_open(file_id):
+    return req('GET', f'https://www.googleapis.com/drive/v3/files/{file_id}?alt=media', headers=gauth(), stream=True, timeout=600)
+
+
+# ---------- posts and logins in Drive ----------
+# shortcut: Drive has no compare-and-swap, so every change re-reads, edits and writes back right away.
+# Two writes in the same instant could still lose one; fine for one person, use a database if that ever bites.
+def change_posts(fn):
+    with lock:
+        db = read_json(TOK['drive']['posts_file'], {'posts': []})
+        out = fn(db['posts'])
+        write_json(TOK['drive']['posts_file'], db)
+        return out
+
+def read_posts(): return read_json(TOK['drive']['posts_file'], {'posts': []})['posts']
+
+def load_channels():
+    with lock:
+        TOK['channels'] = read_json(TOK['drive']['channels_file'], {'channels': {}})['channels']
+        for k, c in TOK['channels'].items(): c['key'] = k
+
+def change_channels(fn):
+    with lock:
+        load_channels(); fn(TOK['channels'])
+        write_json(TOK['drive']['channels_file'], {'channels': TOK['channels']})
+
+STALE = 75 * 60  # longer than the online poster's 60 minute limit
+
+def recover(posts, t):
+    """A post left mid-publish (crash, PC off, timeout) may already be live somewhere: never auto-repost it."""
+    for p in posts:
+        if p['status'] == 'publishing' and (t - parse(p.get('claimed', p['at']))).total_seconds() > STALE:
+            for k in p['channels']:
+                p['results'].setdefault(k, {'ok': False, 'msg': 'Posting was interrupted. Check the platform, then use Retry if it is missing.'})
+            p['status'] = summarize(p)
+
+def summarize(p):
+    oks = [p['results'].get(k, {}).get('ok') for k in p['channels']]
+    return 'done' if all(oks) else 'failed' if not any(oks) else 'partial'
+
+def due(posts, t):
+    return [p for p in posts if p['status'] == 'scheduled' and parse(p['at']) <= t]
+
+
+# ---------- platforms ----------
+def tiktok_chunks(size):
+    """TikTok: one chunk up to 64 MB; otherwise 10 MB chunks with the remainder folded into the last."""
+    if size <= 64 * 1024 * 1024: return size, 1
+    c = 10 * 1024 * 1024
+    return c, size // c
+
+def publish_youtube(ch, p):
+    title = (p.get('yt_title') or p['caption'].split('\n')[0] or p['media']['name']).strip()[:100]
+    auth = {'Authorization': 'Bearer ' + google_token(ch)}
+    _, h, _ = req('POST', 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',
+                  js={'snippet': {'title': title, 'description': p['caption'][:5000], 'categoryId': '22'},
+                      'status': {'privacyStatus': 'public', 'selfDeclaredMadeForKids': False}},
+                  headers={**auth, 'X-Upload-Content-Length': str(p['media']['size']), 'X-Upload-Content-Type': p['media']['mime']})
+    _, _, b = req('PUT', h['Location'], data=drive_open(p['media']['id']),
+                  headers={**auth, 'Content-Length': str(p['media']['size']), 'Content-Type': p['media']['mime']}, timeout=1800)
+    return f"https://youtube.com/shorts/{b['id']}"
+
+def publish_instagram(ch, p):
+    tok, size = ch['token'], p['media']['size']
+    _, _, c = req('POST', f"{GRAPH}/{ch['id']}/media", form={'media_type': 'REELS', 'upload_type': 'resumable', 'caption': p['caption'], 'access_token': tok})
+    req('POST', c.get('uri') or f"https://rupload.facebook.com/ig-api-upload/v25.0/{c['id']}", data=drive_open(p['media']['id']),
+        headers={'Authorization': 'OAuth ' + tok, 'offset': '0', 'file_size': str(size), 'Content-Length': str(size)}, timeout=1800)
+    for _ in range(120):  # Instagram processes the video before it can be published (up to ~10 min)
+        _, _, s = req('GET', f"{GRAPH}/{c['id']}?fields=status_code,status&access_token={tok}")
+        if s.get('status_code') == 'FINISHED': break
+        if s.get('status_code') in ('ERROR', 'EXPIRED'): raise ApiError(f"Instagram rejected the video: {s.get('status')}")
+        time.sleep(5)
+    else: raise ApiError('Instagram took over 10 minutes to process the video')
+    _, _, m = req('POST', f"{GRAPH}/{ch['id']}/media_publish", form={'creation_id': c['id'], 'access_token': tok})
+    _, _, l = req('GET', f"{GRAPH}/{m['id']}?fields=permalink&access_token={tok}")
+    return l.get('permalink', '')
+
+def publish_facebook(ch, p):
+    tok, size = ch['token'], p['media']['size']
+    _, _, s = req('POST', f"{GRAPH}/{ch['id']}/video_reels", form={'upload_phase': 'start', 'access_token': tok})
+    req('POST', f"https://rupload.facebook.com/video-upload/v25.0/{s['video_id']}", data=drive_open(p['media']['id']),
+        headers={'Authorization': 'OAuth ' + tok, 'offset': '0', 'file_size': str(size), 'Content-Length': str(size), 'Content-Type': 'application/octet-stream'}, timeout=1800)
+    req('POST', f"{GRAPH}/{ch['id']}/video_reels", form={'upload_phase': 'finish', 'video_id': s['video_id'], 'video_state': 'PUBLISHED',
+                                                          'description': p['caption'], 'access_token': tok})
+    return f"https://www.facebook.com/reel/{s['video_id']}"
+
+def tiktok_token(ch):
+    if ch.get('expires', 0) < time.time() + 120:
+        _, _, b = req('POST', 'https://open.tiktokapis.com/v2/oauth/token/', form={
+            'client_key': CFG['tiktok_client_key'], 'client_secret': CFG['tiktok_client_secret'],
+            'grant_type': 'refresh_token', 'refresh_token': ch['refresh_token']})
+        if 'access_token' not in b: raise ApiError(f'TikTok login expired, reconnect it: {b}')
+        ch.update(access_token=b['access_token'], refresh_token=b['refresh_token'], expires=time.time() + b['expires_in'])
+        change_channels(lambda chs: chs[ch['key']].update(ch))  # TikTok may rotate the refresh token, so save it at once
+    return ch['access_token']
+
+def publish_tiktok(ch, p):
+    auth = {'Authorization': 'Bearer ' + tiktok_token(ch)}
+    _, _, ci = req('POST', 'https://open.tiktokapis.com/v2/post/publish/creator_info/query/', js={}, headers=auth)
+    opts = ci['data']['privacy_level_options']  # unaudited apps only get SELF_ONLY
+    size = p['media']['size']; chunk, count = tiktok_chunks(size)
+    _, _, b = req('POST', 'https://open.tiktokapis.com/v2/post/publish/video/init/', headers=auth, js={
+        'post_info': {'title': p['caption'][:2200], 'privacy_level': 'PUBLIC_TO_EVERYONE' if 'PUBLIC_TO_EVERYONE' in opts else opts[0]},
+        'source_info': {'source': 'FILE_UPLOAD', 'video_size': size, 'chunk_size': chunk, 'total_chunk_count': count}})
+    pid, url, src = b['data']['publish_id'], b['data']['upload_url'], drive_open(p['media']['id'])
+    for i in range(count):
+        start = i * chunk; end = size - 1 if i == count - 1 else start + chunk - 1
+        data = src.read(end - start + 1)
+        req('PUT', url, data=data, headers={'Content-Range': f'bytes {start}-{end}/{size}', 'Content-Type': p['media']['mime'],
+                                           'Content-Length': str(len(data))}, ok=(200, 201, 206), timeout=600)
+    for _ in range(60):
+        _, _, s = req('POST', 'https://open.tiktokapis.com/v2/post/publish/status/fetch/', js={'publish_id': pid}, headers=auth)
+        st = s['data'].get('status')
+        if st == 'PUBLISH_COMPLETE': break
+        if st == 'FAILED': raise ApiError(f"TikTok failed: {s['data'].get('fail_reason')}")
+        time.sleep(5)
+    else:
+        return f"https://www.tiktok.com/@{ch.get('username', '')}", 'Sent, but TikTok was still processing after 5 minutes. Check the TikTok app.'
+    url = f"https://www.tiktok.com/@{ch.get('username', '')}"
+    return url if 'PUBLIC_TO_EVERYONE' in opts else (url, 'Posted as private: TikTok has not audited your app yet')
+
+PUBLISH = {'youtube': publish_youtube, 'instagram': publish_instagram, 'facebook': publish_facebook, 'tiktok': publish_tiktok}
+
+def store(p):
+    def f(posts):
+        for x in posts:
+            if x['id'] == p['id']: x['results'], x['status'] = p['results'], p['status']
+    try: change_posts(f)
+    except Exception as e: print('Could not save the result to Drive:', e)
+
+def run_post(p):
+    for k in p['channels']:
+        if p['results'].get(k, {}).get('ok'): continue
+        ch = TOK['channels'].get(k)
+        try:
+            if not ch: raise ApiError('This account was disconnected')
+            r = PUBLISH[ch['type']](ch, p)
+            url, msg = r if isinstance(r, tuple) else (r, 'Posted')
+            p['results'][k] = {'ok': True, 'msg': msg, 'url': url}
+        except Exception as e:
+            traceback.print_exc()
+            p['results'][k] = {'ok': False, 'msg': str(e)[:600]}
+        store(p)
+    p['status'] = summarize(p)
+    store(p)
+
+def claim_due():
+    """Mark due posts as 'publishing' in Drive before touching any platform, so nobody else picks them up."""
+    t = now()
+    def f(posts):
+        recover(posts, t)
+        todo = due(posts, t)
+        for p in todo: p['status'], p['claimed'] = 'publishing', iso(t)
+        return json.loads(json.dumps(todo))
+    return change_posts(f)
+
+def run_due():
+    load_channels()
+    for p in claim_due():
+        print('Posting', p['id'], 'to', len(p['channels']), 'account(s)')
+        run_post(p)
+
+def scheduler():
+    while True:
+        try:
+            if TOK.get('drive', {}).get('posts_file'): run_due()
+        except Exception: traceback.print_exc()
+        time.sleep(30)
+
+def github(*args):
+    return subprocess.run(['gh', *args, '-R', CFG['github_repo']], capture_output=True, text=True, timeout=60)
+
+def push_secrets():
+    """The online poster only needs the Drive login and the app keys; platform logins it reads from Drive."""
+    vals = {'GOOGLE_DRIVE_REFRESH_TOKEN': TOK['drive']['refresh_token'],
+            **{k.upper(): CFG[k] for k in ('google_client_id', 'google_client_secret', 'tiktok_client_key', 'tiktok_client_secret') if CFG.get(k)}}
+    for name, v in vals.items():
+        r = subprocess.run(['gh', 'secret', 'set', name, '-R', CFG['github_repo']], input=v, capture_output=True, text=True, timeout=60)
+        if r.returncode: raise ApiError(f'Could not save {name} to GitHub: {r.stderr.strip()}')
+    return list(vals)
+
+
+# ---------- OAuth ----------
+def auth_url(kind):
+    state = secrets.token_urlsafe(16); verifier = None
+    if kind in ('drive', 'youtube'):
+        url = 'https://accounts.google.com/o/oauth2/v2/auth?' + urllib.parse.urlencode({
+            'client_id': CFG['google_client_id'], 'redirect_uri': BASE + '/oauth/google', 'response_type': 'code',
+            'scope': GOOGLE_SCOPES[kind], 'access_type': 'offline', 'prompt': 'consent select_account', 'state': state})
+    elif kind == 'meta':
+        url = f'https://www.facebook.com/v25.0/dialog/oauth?' + urllib.parse.urlencode({
+            'client_id': CFG['meta_app_id'], 'redirect_uri': BASE + '/oauth/meta', 'state': state,
+            # Facebook Login for Business picks permissions from a configuration; classic Facebook Login uses scope
+            **({'config_id': CFG['meta_config_id']} if CFG.get('meta_config_id') else
+               {'scope': 'pages_show_list,pages_read_engagement,pages_manage_posts,business_management,instagram_basic,instagram_content_publish'})})
+    elif kind == 'tiktok':
+        verifier = secrets.token_urlsafe(48)
+        url = 'https://www.tiktok.com/v2/auth/authorize/?' + urllib.parse.urlencode({
+            'client_key': CFG['tiktok_client_key'], 'response_type': 'code', 'scope': 'user.info.basic,user.info.profile,video.publish',
+            'redirect_uri': BASE + '/oauth/tiktok', 'state': state,
+            'code_challenge': hashlib.sha256(verifier.encode()).hexdigest(), 'code_challenge_method': 'S256'})  # TikTok wants hex, not base64url
+    else: raise ApiError('unknown account type')
+    pending_oauth[state] = (kind, verifier)
+    return url
+
+def oauth_callback(provider, q):
+    if 'error' in q: raise ApiError(q.get('error_description', q['error']))
+    kind, verifier = pending_oauth.pop(q.get('state', ''), (None, None))
+    if not kind: raise ApiError('Login link expired or was not started here. Try Connect again.')
+    code = q['code']
+    if provider == 'google':
+        _, _, b = req('POST', 'https://oauth2.googleapis.com/token', form={
+            'code': code, 'client_id': CFG['google_client_id'], 'client_secret': CFG['google_client_secret'],
+            'redirect_uri': BASE + '/oauth/google', 'grant_type': 'authorization_code'})
+        if 'refresh_token' not in b: raise ApiError('Google sent no refresh token. Remove the app at myaccount.google.com/permissions and connect again.')
+        entry = {'refresh_token': b['refresh_token'], 'access_token': b['access_token'], 'expires': time.time() + b['expires_in']}
+        if kind == 'drive':
+            _, _, u = req('GET', 'https://openidconnect.googleapis.com/v1/userinfo', headers={'Authorization': 'Bearer ' + b['access_token']})
+            entry['email'] = u.get('email', '')
+            with lock: TOK['drive'] = entry
+            drive_setup(); load_channels()
+            if ONLINE:  # the online poster needs the new Drive login
+                try: push_secrets()
+                except Exception as e: print('Run "python app.py --push-secrets" later:', e)
+        else:
+            _, _, c = req('GET', 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', headers={'Authorization': 'Bearer ' + b['access_token']})
+            if not c.get('items'): raise ApiError('That Google account has no YouTube channel.')
+            it = c['items'][0]
+            change_channels(lambda chs: chs.update({'yt:' + it['id']: {'type': 'youtube', 'name': it['snippet']['title'], **entry}}))
+    elif provider == 'meta':
+        a, s = CFG['meta_app_id'], CFG['meta_app_secret']
+        _, _, b = req('GET', f'{GRAPH}/oauth/access_token?' + urllib.parse.urlencode({'client_id': a, 'client_secret': s, 'redirect_uri': BASE + '/oauth/meta', 'code': code}))
+        _, _, b = req('GET', f'{GRAPH}/oauth/access_token?' + urllib.parse.urlencode({'grant_type': 'fb_exchange_token', 'client_id': a, 'client_secret': s, 'fb_exchange_token': b['access_token']}))
+        _, _, pages = req('GET', f"{GRAPH}/me/accounts?fields=id,name,access_token,instagram_business_account{{id,username}}&limit=100&access_token={b['access_token']}")
+        if not pages.get('data'): raise ApiError('No Facebook Pages found. Instagram posting needs a Professional Instagram account linked to a Facebook Page.')
+        def add(chs):
+            for pg in pages['data']:  # page tokens from a long-lived user token do not expire
+                chs['fb:' + pg['id']] = {'type': 'facebook', 'id': pg['id'], 'name': pg['name'], 'token': pg['access_token']}
+                ig = pg.get('instagram_business_account')
+                if ig: chs['ig:' + ig['id']] = {'type': 'instagram', 'id': ig['id'], 'name': '@' + ig.get('username', ig['id']), 'token': pg['access_token']}
+        change_channels(add)
+    elif provider == 'tiktok':
+        _, _, b = req('POST', 'https://open.tiktokapis.com/v2/oauth/token/', form={
+            'client_key': CFG['tiktok_client_key'], 'client_secret': CFG['tiktok_client_secret'], 'code': code,
+            'grant_type': 'authorization_code', 'redirect_uri': BASE + '/oauth/tiktok', 'code_verifier': verifier})
+        if 'access_token' not in b: raise ApiError(f'TikTok login failed: {b}')
+        _, _, u = req('GET', 'https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username', headers={'Authorization': 'Bearer ' + b['access_token']})
+        info = u.get('data', {}).get('user', {})
+        change_channels(lambda chs: chs.update({'tt:' + b['open_id']: {
+            'type': 'tiktok', 'name': info.get('display_name', 'TikTok'), 'username': info.get('username', ''),
+            'access_token': b['access_token'], 'refresh_token': b['refresh_token'], 'expires': time.time() + b['expires_in']}}))
+
+
+# ---------- web ----------
+def public_state():
+    posts, err = [], ''
+    if TOK.get('drive', {}).get('posts_file'):
+        try: load_channels(); posts = read_posts()
+        except Exception as e: err = f'Could not reach Google Drive: {e}'[:300]
+    return {
+        'config': {'google': bool(CFG.get('google_client_id')), 'meta': bool(CFG.get('meta_app_id')), 'tiktok': bool(CFG.get('tiktok_client_key'))},
+        'drive': {'email': TOK['drive'].get('email', '')} if TOK.get('drive') else None,
+        'online': ONLINE, 'error': err,
+        'channels': [{'key': k, 'type': c['type'], 'name': c['name']} for k, c in TOK['channels'].items()],
+        'posts': sorted(posts, key=lambda p: p['at'], reverse=True),
+    }
+
+class H(http.server.BaseHTTPRequestHandler):
+    def send(s, code, body=b'', ctype='application/json', extra=None):
+        if isinstance(body, (dict, list)): body = json.dumps(body).encode()
+        elif isinstance(body, str): body = body.encode()
+        s.send_response(code); s.send_header('Content-Type', ctype); s.send_header('Cache-Control', 'no-store')
+        for k, v in (extra or {}).items(): s.send_header(k, v)
+        s.end_headers(); s.wfile.write(body)
+
+    def do_GET(s):
+        path, _, qs = s.path.partition('?'); q = dict(urllib.parse.parse_qsl(qs))
+        try:
+            if path == '/':
+                return s.send(200, open(os.path.join(D, 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
+            if path == '/api/state':
+                with lock: return s.send(200, public_state())
+            if path.startswith('/connect/'):
+                return s.send(302, b'', extra={'Location': auth_url(path.split('/')[2])})
+            if path.startswith('/oauth/'):
+                oauth_callback(path.split('/')[2], q)
+                return s.send(302, b'', extra={'Location': '/'})
+            s.send(404, {'error': 'not found'})
+        except Exception as e:
+            traceback.print_exc()
+            msg = str(e).replace('<', '&lt;')
+            s.send(500, f'<p style="font:16px sans-serif;padding:2em">Something went wrong: {msg}</p><p style="font:16px sans-serif;padding:0 2em"><a href="/">Back</a></p>', 'text/html; charset=utf-8')
+
+    def do_POST(s):
+        if s.headers.get('Origin') not in ORIGINS: return s.send(403, {'error': 'forbidden'})
+        try:
+            parts = s.path.strip('/').split('/')
+            if parts[:2] == ['api', 'media']:
+                if not TOK.get('drive'): raise ApiError('Connect Google Drive first')
+                size = int(s.headers['Content-Length'])
+                if size <= 0: raise ApiError('That file is empty')
+                name = urllib.parse.unquote(s.headers.get('X-Filename', 'video.mp4'))
+                mime = s.headers.get('Content-Type') or 'video/mp4'
+                return s.send(200, drive_upload_stream(name, mime, size, s.rfile.read))
+            body = json.loads(s.rfile.read(int(s.headers.get('Content-Length', 0))) or b'{}')
+            if parts[:2] == ['api', 'posts'] and len(parts) == 2:
+                if not body.get('media') or not body.get('channels'): raise ApiError('Pick a video and at least one account')
+                at = parse(body['at']) if body.get('at') else now()
+                p = {'id': uuid.uuid4().hex[:12], 'caption': body.get('caption', ''), 'yt_title': body.get('yt_title', ''),
+                     'media': {k: body['media'][k] for k in ('id', 'name', 'size', 'mime')}, 'channels': list(body['channels']),
+                     'at': iso(at), 'status': 'scheduled', 'results': {}, 'created': iso(now())}
+                change_posts(lambda posts: posts.append(p))
+                if ONLINE and at <= now(): kick_online()
+                return s.send(200, p)
+            if parts[:2] == ['api', 'posts'] and len(parts) == 4:
+                def f(posts):
+                    p = next((x for x in posts if x['id'] == parts[2]), None)
+                    if not p: raise ApiError('Post not found')
+                    if p['status'] == 'publishing': raise ApiError('This post is being published right now')
+                    if parts[3] == 'delete': posts.remove(p)
+                    elif parts[3] == 'retry':  # only the platforms that failed are tried again
+                        p['results'] = {k: v for k, v in p['results'].items() if v.get('ok')}
+                        p['status'], p['at'] = 'scheduled', iso(now())
+                change_posts(f)
+                if ONLINE and parts[3] == 'retry': kick_online()
+                return s.send(200, {'ok': True})
+            if parts[:2] == ['api', 'channels'] and parts[3:] == ['remove']:
+                change_channels(lambda chs: chs.pop(urllib.parse.unquote(parts[2]), None))
+                return s.send(200, {'ok': True})
+            s.send(404, {'error': 'not found'})
+        except Exception as e:
+            traceback.print_exc(); s.send(400, {'error': str(e)[:800]})
+
+    def log_message(s, *a): pass
+
+def kick_online():
+    """'Post now' with online posting on: start the GitHub job right away instead of waiting up to 30 minutes."""
+    threading.Thread(target=lambda: github('workflow', 'run', 'post.yml'), daemon=True).start()
+
+
+if __name__ == '__main__':
+    if '--once' in sys.argv:
+        if not (TOK.get('drive') and CFG.get('google_client_id')):
+            raise SystemExit(print('Not set up yet: add the GitHub secrets from SETUP.md.'))
+        drive_setup(); run_due(); raise SystemExit
+    if '--push-secrets' in sys.argv:
+        if not ONLINE: raise SystemExit('Add "github_repo" to config.json first (see SETUP.md).')
+        if not TOK.get('drive'): raise SystemExit('Connect Google Drive in the app first.')
+        raise SystemExit(print('Saved to GitHub:', ', '.join(push_secrets())))
+    if not CFG: print('No config.json yet. Copy config.example.json to config.json and fill it in (see SETUP.md).')
+    if TOK.get('drive'):
+        try: drive_setup()
+        except Exception as e: print('Drive not reachable right now:', e)
+    try: srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H)
+    except OSError:
+        webbrowser.open(BASE); raise SystemExit('Already running')
+    if not ONLINE: threading.Thread(target=scheduler, daemon=True).start()
+    print(f'Postiz Drive running at {BASE}  (close this window to stop it)')
+    print('Posting runs online on GitHub; this window is only needed to add posts.' if ONLINE else 'Posts go out while this window is open.')
+    webbrowser.open(BASE)
+    srv.serve_forever()

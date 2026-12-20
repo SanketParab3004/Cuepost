@@ -101,6 +101,19 @@ st = json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/api/state').rea
 assert len(st['posts']) == 1 and 'SECRET' not in json.dumps(st)
 srv.shutdown()
 
+# Setup screen: secrets saved but never sent back; blank secret keeps the old one; bad repo refused
+import tempfile
+app.CFG_FILE = os.path.join(tempfile.mkdtemp(), 'config.json'); app.CFG.clear(); app.TOK['drive'] = None
+assert app.public_state()['drive'] is None  # first run, nothing connected yet
+assert app.save_config({'google_client_id': ' id1 ', 'google_client_secret': 'S1', 'github_repo': ''}) == 'Keys saved.'
+assert app.save_config({'google_client_id': 'id1', 'google_client_secret': ''}) and app.CFG['google_client_secret'] == 'S1'
+assert app.load(app.CFG_FILE, {})['google_client_id'] == 'id1' and not app.ONLINE
+pc = app.public_config()
+assert 'S1' not in json.dumps(pc) and pc['google_client_secret_set'] is True and pc['redirects']['tiktok'].endswith('/oauth/tiktok')
+try: app.save_config({'github_repo': 'not a repo'}); raise AssertionError('bad repo accepted')
+except app.ApiError: pass
+assert 'when you connect Google Drive' in app.save_config({'github_repo': 'me/Cuepost'}) and app.ONLINE
+
 # The online job exits cleanly when it has not been set up yet
 env = {k: v for k, v in os.environ.items() if not k.startswith(('GOOGLE_', 'TIKTOK_'))}
 env['GITHUB_ACTIONS'] = 'true'

@@ -3,7 +3,7 @@
 #   python app.py               -> the page at http://localhost:8792 (and posts while it runs, unless online posting is on)
 #   python app.py --once        -> post whatever is due, then exit (what GitHub Actions runs every 5 minutes)
 #   python app.py --push-secrets -> copy the keys the online poster needs into the GitHub repo's secrets
-import hashlib, http.server, json, os, secrets, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, uuid, webbrowser
+import hashlib, http.server, json, os, re, secrets, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, uuid, webbrowser
 from datetime import datetime, timezone
 
 D = os.path.dirname(os.path.abspath(__file__))
@@ -31,6 +31,9 @@ def save(path, data):
     with open(path + '.tmp', 'w', encoding='utf-8') as f: json.dump(data, f, indent=1)
     os.replace(path + '.tmp', path)
 
+CFG_FIELDS = ('google_client_id', 'google_client_secret', 'meta_app_id', 'meta_app_secret', 'meta_config_id',
+              'tiktok_client_key', 'tiktok_client_secret', 'github_repo')
+SECRET_FIELDS = {'google_client_secret', 'meta_app_secret', 'tiktok_client_secret'}  # never sent back to the page
 CFG = load(CFG_FILE, {})
 for _k in ('google_client_id', 'google_client_secret', 'meta_app_id', 'meta_app_secret', 'tiktok_client_key', 'tiktok_client_secret'):
     if os.environ.get(_k.upper()): CFG[_k] = os.environ[_k.upper()]  # GitHub secrets arrive as env vars
@@ -300,9 +303,33 @@ def run_due():
 def scheduler():
     while True:
         try:
-            if TOK.get('drive', {}).get('posts_file'): run_due()
+            if not ONLINE and (TOK.get('drive') or {}).get('posts_file'): run_due()
         except Exception: traceback.print_exc()
         time.sleep(30)
+
+def save_config(body):
+    """Setup screen: blank secret fields keep the saved value, so the page never needs to see a secret."""
+    global ONLINE
+    new = dict(CFG)
+    for k in CFG_FIELDS:
+        if k not in body: continue
+        v = str(body[k]).strip()
+        if k in SECRET_FIELDS and not v: continue
+        new[k] = v
+    if new.get('github_repo') and not re.fullmatch(r'[\w.-]+/[\w.-]+', new['github_repo']):
+        raise ApiError('GitHub repo should look like name/repo, for example SanketParab3004/Cuepost')
+    save(CFG_FILE, new); CFG.clear(); CFG.update(new)
+    ONLINE = bool(CFG.get('github_repo'))
+    if ONLINE and TOK.get('drive'):
+        try: return 'Keys saved and sent to GitHub.' if push_secrets() else ''
+        except Exception as e: return f'Keys saved, but sending them to GitHub failed: {e}'
+    return 'Keys saved.' + (' They go to GitHub when you connect Google Drive.' if ONLINE else '')
+
+def public_config():
+    example = load(os.path.join(D, 'config.example.json'), {})  # pre-fills the Meta app ID
+    return {**{k: CFG.get(k) or example.get(k, '') if k != 'github_repo' else CFG.get(k, '') for k in CFG_FIELDS if k not in SECRET_FIELDS},
+            **{k + '_set': bool(CFG.get(k)) for k in SECRET_FIELDS},
+            'redirects': {p: f'{BASE}/oauth/{p}' for p in ('google', 'meta', 'tiktok')}}
 
 def github(*args):
     return subprocess.run(['gh', *args, '-R', CFG['github_repo']], capture_output=True, text=True, timeout=60)
@@ -391,7 +418,7 @@ def oauth_callback(provider, q):
 # ---------- web ----------
 def public_state():
     posts, err = [], ''
-    if TOK.get('drive', {}).get('posts_file'):
+    if (TOK.get('drive') or {}).get('posts_file'):
         try: load_channels(); posts = read_posts()
         except Exception as e: err = f'Could not reach Google Drive: {e}'[:300]
     return {
@@ -417,6 +444,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 return s.send(200, open(os.path.join(D, 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
             if path == '/api/state':
                 with lock: return s.send(200, public_state())
+            if path == '/api/config':
+                return s.send(200, public_config())
             if path.startswith('/connect/'):
                 return s.send(302, b'', extra={'Location': auth_url(path.split('/')[2])})
             if path.startswith('/oauth/'):
@@ -440,6 +469,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 mime = s.headers.get('Content-Type') or 'video/mp4'
                 return s.send(200, drive_upload_stream(name, mime, size, s.rfile.read))
             body = json.loads(s.rfile.read(int(s.headers.get('Content-Length', 0))) or b'{}')
+            if parts == ['api', 'config']:
+                return s.send(200, {'msg': save_config(body)})
             if parts[:2] == ['api', 'posts'] and len(parts) == 2:
                 if not body.get('media') or not body.get('channels'): raise ApiError('Pick a video and at least one account')
                 at = parse(body['at']) if body.get('at') else now()
@@ -484,14 +515,14 @@ if __name__ == '__main__':
         if not ONLINE: raise SystemExit('Add "github_repo" to config.json first (see SETUP.md).')
         if not TOK.get('drive'): raise SystemExit('Connect Google Drive in the app first.')
         raise SystemExit(print('Saved to GitHub:', ', '.join(push_secrets())))
-    if not CFG: print('No config.json yet. Copy config.example.json to config.json and fill it in (see SETUP.md).')
+    if not CFG.get('google_client_id'): print('First run: fill in the Setup screen that opens in your browser.')
     if TOK.get('drive'):
         try: drive_setup()
         except Exception as e: print('Drive not reachable right now:', e)
     try: srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H)
     except OSError:
         webbrowser.open(BASE); raise SystemExit('Already running')
-    if not ONLINE: threading.Thread(target=scheduler, daemon=True).start()
+    threading.Thread(target=scheduler, daemon=True).start()  # it stands aside while online posting is on
     print(f'Cuepost running at {BASE}  (close this window to stop it)')
     print('Posting runs online on GitHub; this window is only needed to add posts.' if ONLINE else 'Posts go out while this window is open.')
     webbrowser.open(BASE)

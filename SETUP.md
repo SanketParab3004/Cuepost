@@ -1,79 +1,41 @@
 # Cuepost setup
 
-Cuepost keeps your videos and post list in a **Cuepost** folder in your Google Drive. You add posts with a small page that runs on your PC. A free scheduled job on GitHub then posts them, even when your PC is off. When a post is due, the job streams the video from Drive to each platform.
+Cuepost keeps your videos and post list in a **Cuepost** folder in your Google Drive. You add posts with a small page that runs on your PC. A free scheduled job on GitHub then posts them to Instagram, Facebook, TikTok and YouTube, even when your PC is off.
 
-Your platform logins are saved in a hidden app-only area of your Google Drive. Only this app can read it, and it doesn't show up in your Drive. That's how the online job can use your logins. Your Google Drive login is kept on your PC in `tokens.json` and in your GitHub repo's encrypted secrets. Don't share `tokens.json` or `config.json`.
+## Start it
 
-## 1. Make your config file
+Double-click `start.bat`. Cuepost opens in your browser at http://localhost:8792.
 
-Copy `config.example.json` to `config.json`. Then fill in the keys from the steps below. You only need the platforms you use. Restart the app after you edit the file.
+The first time, the **Setup** screen opens by itself. You can reopen it any time with the **Setup** button at the top right. It walks you through each platform, with links to the right pages and redirect addresses you can copy. You paste your keys into the boxes and click **Save**. You never have to edit a file.
 
-## 2. Google (Drive and YouTube): about 10 minutes
+1. **Google** (Drive and YouTube): create a Google Cloud project, turn on two APIs, and make a login key.
+2. **Meta** (Instagram and your Facebook Page): your app ID is already filled in. Add your app secret and a Configuration ID.
+3. **TikTok**: create a developer app and paste its key and secret.
+4. **Post with your PC off**: tick the box. Cuepost fills in your repo (SanketParab3004/Cuepost).
 
-1. Go to https://console.cloud.google.com/ and create a project, for example "Cuepost".
-2. Go to **APIs & Services → Library**. Enable the **Google Drive API** and the **YouTube Data API v3**.
-3. Go to **APIs & Services → OAuth consent screen** (also called Google Auth Platform):
-   - User type: **External**. App name: anything.
-   - Add your own Gmail address as a **Test user**.
-   - Then set **Publishing status** to **In production**. In Testing mode, Google logs you out every 7 days. In production you'll see an "unverified app" warning when you connect. Click **Advanced → Go to app**. That's normal for a personal app.
-4. Go to **Credentials → Create credentials → OAuth client ID**:
-   - Type: **Web application**
-   - Authorized redirect URI: `http://localhost:8792/oauth/google`
-5. Copy the Client ID and Client secret into `google_client_id` and `google_client_secret`.
+After saving, click **Connect Google Drive**, then add YouTube, Instagram / Facebook and TikTok. When you connect Google Drive, Cuepost sends the keys the online job needs to your GitHub repo's encrypted secrets, using the GitHub sign-in already on this PC.
 
-**About YouTube:** Google locks videos uploaded through an unaudited app to **private**. To post publicly, request an audit at https://support.google.com/youtube/contact/yt_api_form.
+## Every day
 
-## 3. Meta (Instagram and Facebook Page)
+1. Double-click `start.bat`.
+2. Choose a video. It uploads into your Google Drive.
+3. Write the caption and tick the accounts.
+4. Pick a time and click **Schedule**, or leave the time empty and click **Post now**.
+5. Close it and turn your PC off if you like. With online posting on, GitHub checks every 5 minutes, so posts usually go out within 5 to 15 minutes of their time. **Post now** starts the job straight away.
+6. Open Cuepost any time to see what posted or failed. **Retry failed** re-sends only to the platforms that failed.
 
-Your existing Meta app (ID 2241959170030796) is already filled in.
+## Limits from the platforms
 
-1. Go to https://developers.facebook.com/apps, open the app, and copy the **App secret** (App settings → Basic) into `meta_app_secret`.
-2. Add the **Facebook Login for Business** product. Under its settings, add `http://localhost:8792/oauth/meta` to **Valid OAuth Redirect URIs**. Meta's direct video upload, which this app uses to stream from Drive, needs this product.
-3. In Facebook Login for Business, go to **Configurations → Create**. Choose a **User access token** and add the permissions `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`, `instagram_basic` and `instagram_content_publish`. Copy the **Configuration ID** into `meta_config_id` in `config.json`.
-4. Your Instagram account must be a **Professional** (Business or Creator) account, linked to a Facebook Page.
-5. While the app is in Development mode, it can post to accounts of people who have a role on the app, which includes you. You don't need an app review for your own accounts.
-
-## 4. TikTok
-
-1. Go to https://developers.tiktok.com/, create an app, and add the products **Login Kit** and **Content Posting API**. Turn on **Direct Post**.
-2. In Login Kit, choose the **Desktop** platform. Add the redirect URI `http://localhost:8792/oauth/tiktok`.
-3. Request the scopes `user.info.basic`, `user.info.profile` and `video.publish`.
-4. Copy the Client key and Client secret into `tiktok_client_key` and `tiktok_client_secret`.
-5. Set the TikTok account you'll post to as private. TikTok requires this while your app is unaudited.
-
-**About TikTok:** until TikTok audits your app, every post is **private (only you)**. The app shows a note when that happens. Submit the app for audit in the developer portal to post publicly.
-
-## 5. Run it
-
-Double-click `start.bat`, or run `python app.py`. It opens http://localhost:8792.
-
-1. Click **Connect Google Drive**. The app creates the **Cuepost** folder in your Drive.
-2. Add your accounts: YouTube, Instagram/Facebook, and TikTok.
-3. Pick a video. It uploads straight into your Drive. Write the caption, tick the accounts, pick a time (or leave it empty to post now), and click Schedule.
-
-Without step 6, the app only posts while it's open on your PC.
-
-## 6. Post with your PC off (GitHub, free)
-
-Your code is already in the public repo **github.com/SanketParab3004/Cuepost**. It has a job that runs every 5 minutes and posts whatever is due. The code is public, but your keys are stored as encrypted GitHub secrets that nobody else can see. Your videos and logins stay in your own Google Drive.
-
-1. In `config.json`, set `"github_repo": "SanketParab3004/Cuepost"`.
-2. Restart the app, then click **Connect Google Drive** (or **Reconnect** if you connected it before). This gives the app access to its hidden folder. When you reconnect, the app saves the keys the online job needs into your repo's secrets automatically, using the GitHub CLI (`gh`) that's already signed in on this PC.
-   - If that step fails, run `python app.py --push-secrets` in this folder.
-3. Done. From now on, the PC app doesn't post anything itself. It's only for adding posts, so you can close it and turn your PC off.
-   - **Post now** starts the online job straight away. It usually posts within 1 to 3 minutes.
-   - A scheduled post usually goes out within 5 to 15 minutes of its time. GitHub checks every 5 minutes, but it often starts scheduled jobs late when it's busy. If the exact minute matters, schedule it a little early.
-   - To see what the job did, go to the repo's **Actions** tab. Each post's result also shows on the app page.
-
-**Cost:** free. GitHub Actions minutes are unlimited for public repos. GitHub normally switches off schedules in a public repo after 60 days without changes, but the job re-enables itself every run, so it keeps going.
-
-**Forks:** anyone can copy the code, but copies never get your secrets, and only you can run the job.
-
-**If you change keys later** (a new Google or TikTok secret), run `python app.py --push-secrets`.
+- **YouTube:** Google keeps uploads from an unreviewed app private. To post publicly, ask Google for an audit at https://support.google.com/youtube/contact/yt_api_form.
+- **TikTok:** posts stay private ("only me") until TikTok reviews your app, and your TikTok account must be set to private until then. You can submit the app for review in the TikTok developer portal.
+- **Google sign-in:** set your Google consent screen to **In production**, not Testing. In Testing, Google signs you out every 7 days. You'll see an "unverified app" warning when you connect. Click **Advanced**, then **Go to app**.
 
 ## Good to know
 
-- The app only sees files it put in Drive itself (the `drive.file` permission), so it can't read the rest of your Drive. Add videos through the app, not by dragging them into the Drive folder.
-- If a platform fails, the post shows the reason. **Retry failed** only re-sends to the platforms that failed.
-- If posting is interrupted (a crash, or GitHub's 60-minute limit), it won't re-post on its own, so you never get a double post. Check the platform, then use Retry if the post is missing.
-- Offline check: `python test_app.py`
+- Keys are saved only on this PC, in `config.json`. That file is never uploaded to GitHub. Secret fields show as empty after you save, but the saved value is kept.
+- Your platform logins are saved in a hidden, app-only area of your Google Drive. That lets the online job use them. Only Cuepost can read it.
+- Cuepost can only see videos you add through it, not anything you drag into the Drive folder yourself.
+- If posting gets interrupted, Cuepost never re-posts on its own, so you won't get duplicates. Check the platform, then use **Retry failed** if the post is missing.
+- The repo is public, but your keys are encrypted GitHub secrets that nobody else can see, and copies of the repo never get them.
+- If GitHub's free minutes or settings ever change, you can untick online posting in Setup. Cuepost then posts from your PC while the app is open.
+- Offline self-check: `python test_app.py`

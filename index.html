@@ -15,7 +15,7 @@ main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:20px;p
 @media(max-width:860px){main{grid-template-columns:1fr}}
 section{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:20px}
 label{display:block;font-weight:600;margin:14px 0 6px}
-textarea,input[type=text],input[type=datetime-local]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+textarea,input:not([type=checkbox]):not([type=file]){width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
 textarea{min-height:120px;resize:vertical}
 button,.btn{display:inline-block;border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer;text-decoration:none}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -35,14 +35,75 @@ button:focus-visible,.btn:focus-visible,input:focus-visible,textarea:focus-visib
 .res.bad{color:var(--bad)}
 progress{width:100%}
 #err{color:var(--bad);margin-top:10px;min-height:1em}
+.setup{max-width:1200px;margin:20px auto 0;padding:0 24px}
+.setup section{padding:22px}
+.setup h3{font-size:1rem;margin:22px 0 2px;padding-top:18px;border-top:1px solid var(--line)}
+.setup h3:first-of-type{border-top:0;padding-top:0;margin-top:8px}
+.setup ol{margin:6px 0 0;padding-left:20px;color:var(--mute);font-size:.875rem}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+@media(max-width:700px){.grid2{grid-template-columns:1fr}}
+.copy{display:flex;gap:6px}.copy input{font-family:ui-monospace,monospace;font-size:.85rem;background:var(--bg)}
 .banner{background:#fff7e0;border:1px solid #f0d58a;border-radius:var(--r);padding:12px 16px;margin:16px 24px 0}
 </style>
 </head>
 <body>
 <header>
   <h1>Cuepost</h1>
-  <span id="drive" class="muted"></span>
+  <div class="row"><span id="drive" class="muted"></span><button id="openSetup">Setup</button></div>
 </header>
+<div class="setup" id="setupWrap" hidden>
+<section aria-labelledby="h-setup">
+  <h2 id="h-setup">Setup</h2>
+  <p class="muted" style="margin:0">Paste your keys here once. They're saved only on this PC. Secret fields show as empty after saving; leave them empty to keep the saved value. You only need the platforms you use.</p>
+  <form id="cfg" autocomplete="off">
+  <h3>1. Google (for Drive and YouTube)</h3>
+  <ol>
+    <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project called Cuepost.</li>
+    <li>Turn on the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> and the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
+    <li>On the <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">OAuth consent screen</a>, choose External, add your Gmail as a test user, then set Publishing status to <b>In production</b> (otherwise Google signs you out every 7 days).</li>
+    <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, then Create credentials, then OAuth client ID. Choose <b>Web application</b> and add this redirect URI:</li>
+  </ol>
+  <div class="copy"><input type="text" readonly data-redirect="google" aria-label="Google redirect URI"><button type="button" data-copy="google">Copy</button></div>
+  <div class="grid2">
+    <div><label for="google_client_id">Client ID</label><input type="text" id="google_client_id" name="google_client_id"></div>
+    <div><label for="google_client_secret">Client secret</label><input type="password" id="google_client_secret" name="google_client_secret"></div>
+  </div>
+
+  <h3>2. Meta (for Instagram and your Facebook Page)</h3>
+  <ol>
+    <li>Open <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">your Meta app</a>. The App ID and App secret are under App settings, then Basic.</li>
+    <li>Add the <b>Facebook Login for Business</b> product and paste this into Valid OAuth Redirect URIs:</li>
+  </ol>
+  <div class="copy"><input type="text" readonly data-redirect="meta" aria-label="Meta redirect URI"><button type="button" data-copy="meta">Copy</button></div>
+  <ol start="3"><li>In Facebook Login for Business, go to Configurations, then Create. Pick a user access token with these permissions: pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_basic, instagram_content_publish. Paste its Configuration ID below.</li>
+  <li>Your Instagram account must be a Professional account that's linked to a Facebook Page.</li></ol>
+  <div class="grid2">
+    <div><label for="meta_app_id">App ID</label><input type="text" id="meta_app_id" name="meta_app_id"></div>
+    <div><label for="meta_app_secret">App secret</label><input type="password" id="meta_app_secret" name="meta_app_secret"></div>
+    <div><label for="meta_config_id">Configuration ID</label><input type="text" id="meta_config_id" name="meta_config_id"></div>
+  </div>
+
+  <h3>3. TikTok</h3>
+  <ol>
+    <li>Create an app on <a href="https://developers.tiktok.com/apps" target="_blank" rel="noopener">TikTok for Developers</a>. Add the products <b>Login Kit</b> and <b>Content Posting API</b>, with Direct Post turned on.</li>
+    <li>In Login Kit, choose the <b>Desktop</b> platform and add this redirect URI:</li>
+  </ol>
+  <div class="copy"><input type="text" readonly data-redirect="tiktok" aria-label="TikTok redirect URI"><button type="button" data-copy="tiktok">Copy</button></div>
+  <ol start="3"><li>Turn on the scopes user.info.basic, user.info.profile and video.publish. Until TikTok reviews your app, posts stay private and your TikTok account must be set to private.</li></ol>
+  <div class="grid2">
+    <div><label for="tiktok_client_key">Client key</label><input type="text" id="tiktok_client_key" name="tiktok_client_key"></div>
+    <div><label for="tiktok_client_secret">Client secret</label><input type="password" id="tiktok_client_secret" name="tiktok_client_secret"></div>
+  </div>
+
+  <h3>4. Post with your PC off</h3>
+  <label class="chk"><input type="checkbox" id="online"> Post from GitHub, so posts still go out with my PC off</label>
+  <div id="repoWrap"><label for="github_repo">GitHub repo</label><input type="text" id="github_repo" name="github_repo" placeholder="SanketParab3004/Cuepost">
+  <p class="muted" style="margin:4px 0 0">Cuepost sends the keys it needs to this repo's encrypted secrets for you. It uses the GitHub sign-in already on this PC.</p></div>
+
+  <div class="row" style="margin-top:20px"><button class="primary" type="submit">Save</button><button type="button" id="closeSetup">Close</button><span id="cfgMsg" role="status" class="muted"></span></div>
+  </form>
+</section>
+</div>
 <div id="setup" class="banner" hidden></div>
 <main>
   <div>
@@ -81,7 +142,7 @@ progress{width:100%}
 <script>
 const $ = id => document.getElementById(id);
 const ICON = {youtube:'YouTube', instagram:'Instagram', facebook:'Facebook', tiktok:'TikTok'};
-let S = null, media = null, uploading = false;
+let S = null, media = null, uploading = false, firstLoad = true;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 async function api(path, body) {
@@ -93,8 +154,10 @@ async function refresh() {
   try { S = await (await fetch('/api/state')).json(); } catch { $('drive').textContent = 'App not running'; return; }
   const c = S.config, miss = [];
   if (!c.google) miss.push('Google'); if (!c.meta) miss.push('Meta'); if (!c.tiktok) miss.push('TikTok');
-  const notes = [S.error, miss.length ? `Not set up yet in config.json: ${miss.join(', ')}. See SETUP.md.` : ''].filter(Boolean);
+  const notes = [S.error, miss.length && miss.length < 3 ? `Not set up yet: ${miss.join(', ')}. Click Setup to add them.` : ''].filter(Boolean);
   $('setup').hidden = !notes.length; $('setup').textContent = notes.join(' ');
+  if (miss.length === 3 && firstLoad) openSetup();
+  firstLoad = false;
   $('drive').innerHTML = (S.drive ? `Saving to Google Drive · ${esc(S.drive.email)}` : 'Google Drive not connected') +
     (S.online ? ' · Posting runs online, your PC can be off' : ' · Posts go out while this app is open');
   $('connect').innerHTML =
@@ -170,6 +233,34 @@ document.addEventListener('click', async e => {
     refresh();
   } catch (err) { alert(err.message); }
 });
+async function openSetup() {
+  const c = await (await fetch('/api/config')).json();
+  for (const el of $('cfg').elements) {
+    if (!el.name) continue;
+    if (el.type === 'password') { el.value = ''; el.placeholder = c[el.name + '_set'] ? 'Saved (leave empty to keep)' : ''; }
+    else el.value = c[el.name] || '';
+  }
+  document.querySelectorAll('[data-redirect]').forEach(i => i.value = c.redirects[i.dataset.redirect]);
+  $('online').checked = !!c.github_repo; $('repoWrap').hidden = !c.github_repo;
+  $('cfgMsg').textContent = ''; $('setupWrap').hidden = false; $('h-setup').scrollIntoView();
+}
+$('openSetup').onclick = openSetup;
+$('closeSetup').onclick = () => { $('setupWrap').hidden = true; };
+$('online').onchange = () => {
+  $('repoWrap').hidden = !$('online').checked;
+  if ($('online').checked && !$('github_repo').value) $('github_repo').value = 'SanketParab3004/Cuepost';
+};
+document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+  const i = document.querySelector(`[data-redirect="${b.dataset.copy}"]`); i.select();
+  try { await navigator.clipboard.writeText(i.value); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); } catch {}
+});
+$('cfg').onsubmit = async e => {
+  e.preventDefault(); $('cfgMsg').textContent = 'Saving...';
+  const body = Object.fromEntries(new FormData($('cfg')));
+  if (!$('online').checked) body.github_repo = '';
+  try { const msg = (await api('/api/config', body)).msg; await openSetup(); $('cfgMsg').textContent = msg; refresh(); }
+  catch (err) { $('cfgMsg').textContent = err.message; }
+};
 refresh(); setInterval(() => { if (!uploading) refresh(); }, 10000);
 </script>
 </body>

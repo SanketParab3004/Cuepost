@@ -1035,7 +1035,9 @@ async function loadStorage(fresh) {
   if (!S || !S.drive || (!fresh && Date.now() - storeAt < 3e5)) return;
   storeAt = Date.now();
   try {
-    const d = await fetch('/api/storage' + (fresh ? '?fresh=1' : '')).then(r => r.json());
+    const r = await fetch('/api/storage' + (fresh ? '?fresh=1' : ''));
+    if (r.status === 404) { $('store').hidden = false; $('storeText').textContent = 'Restart Cuepost to see Drive space'; storeAt = 0; return; }
+    const d = await r.json();
     if (!('used' in d)) return;
     const full = d.percent != null && d.percent >= 90;
     $('store').hidden = false; $('store').classList.toggle('full', full);

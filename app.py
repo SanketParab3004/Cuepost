@@ -605,6 +605,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 mime = s.headers.get('Content-Type') or 'video/mp4'
                 return s.send(200, drive_upload_stream(name, mime, size, s.rfile.read))
             body = json.loads(s.rfile.read(int(s.headers.get('Content-Length', 0))) or b'{}')
+            if parts == ['api', 'quit']:  # a newer copy started by start.bat takes over
+                print('A newer Cuepost was started; this window can be closed.')
+                threading.Thread(target=lambda: (time.sleep(0.5), os._exit(0)), daemon=True).start()
+                return s.send(200, {'ok': True})
             if parts == ['api', 'settings']:
                 if not (TOK.get('drive') or {}).get('posts_file'): raise ApiError('Connect Google Drive first')
                 set_settings(body); return s.send(200, {'ok': True})
@@ -715,8 +719,13 @@ if __name__ == '__main__':
         except Exception as e: print('Drive not reachable right now:', e)
     http.server.ThreadingHTTPServer.allow_reuse_address = False  # on Windows, True lets a second copy bind the same port
     try: srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H)
-    except OSError:
-        webbrowser.open(BASE); raise SystemExit('Already running')
+    except OSError:  # an older Cuepost is still open: ask it to step aside, so start.bat always runs the newest code
+        try:
+            urllib.request.urlopen(urllib.request.Request(BASE + '/api/quit', b'{}', {'Origin': BASE, 'Content-Type': 'application/json'}), timeout=5)
+            time.sleep(2); srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H)
+            print('Closed the Cuepost that was already open and started this one.')
+        except Exception:
+            webbrowser.open(BASE); raise SystemExit('Cuepost is already running in another window. Close that window, then run start.bat again.')
     threading.Thread(target=scheduler, daemon=True).start()  # it stands aside while online posting is on
     print(f'Cuepost running at {BASE}  (close this window to stop it)')
     print('Posting runs online on GitHub; this window is only needed to add posts.' if ONLINE else 'Posts go out while this window is open.')

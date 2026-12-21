@@ -49,7 +49,9 @@ DRIVE['P']['posts'][0].update(status='failed', results={'ig:1': {'ok': False, 'm
 r = call('retry_post', id=DRIVE['P']['posts'][0]['id'])
 assert r['status'] == 'scheduled' and r['results'] == {}
 assert err('retry_post', id=p2['id'])['isError']  # nothing failed there
-assert call('cancel_post', id=p1['id'])['ok'] and len(DRIVE['P']['posts']) == 1
+trashes = []; app.req = lambda method, url, **kw: (trashes.append(url.rsplit('/', 1)[1]), (200, {}, {}))[1]; app.gauth = lambda: {}
+c = call('cancel_post', id=p1['id'])
+assert c['ok'] and len(DRIVE['P']['posts']) == 1 and trashes == [] and 'another post uses it' in c['note'], c  # p2 still uses the same video
 assert 'SECRET' not in json.dumps(call('list_posts'))
 assert call('connect_account_link', platform='TikTok')['open_in_browser'].endswith('/connect/tiktok')
 g = call('create_post', video_path=vid, caption='main', accounts=['instagram', 'youtube'], when='2030-02-01T10:00:00Z',

@@ -361,6 +361,20 @@ def trash_posted():
         if gone: print('Moved', len(gone), 'posted file(s) to Google Drive trash')
         return gone
 
+def trash_unused(p):
+    """A deleted post's video and thumbnail go to Drive trash, unless another post still uses them."""
+    if p.get('trashed'): return []  # the 24-hour cleanup already did it
+    files = [f['id'] for f in (p.get('media'), p.get('thumb')) if f and f.get('id')]
+    used = {f['id'] for x in read_posts() if not x.get('trashed') for f in (x.get('media'), x.get('thumb')) if f and f.get('id')}
+    gone = []
+    for i in files:
+        if i in used or i in gone: continue
+        try:
+            req('PATCH', f'https://www.googleapis.com/drive/v3/files/{i}', js={'trashed': True}, headers=gauth(), ok=(200, 404))
+            gone.append(i)
+        except Exception as e: print('Could not move the deleted post\'s video to the trash:', e)
+    return gone
+
 def set_settings(body):
     def f(db):
         st = db.setdefault('settings', {})
@@ -626,6 +640,7 @@ def post_action(pid, action, changes=None):
         else: raise ApiError('Unknown action')
         return json.loads(json.dumps(p))
     p = change_posts(f)
+    if action == 'delete': p['trashed_files'] = trash_unused(p)
     if ONLINE and action in ('retry', 'edit') and parse(p['at']) <= now(): kick_online()
     return p
 

@@ -29,7 +29,7 @@ After saving, click **Connect Google Drive**, then add YouTube, Instagram / Face
 6. Close it and turn your PC off if you like. With online posting on, GitHub checks every 5 minutes, so posts usually go out within 5 to 15 minutes of their time. **Post now** starts the job straight away.
 7. Green posts went out and red ones didn't. Click a post to edit it, or to see what happened; **Retry failed** re-sends only to the platforms that failed. The list button at the top right shows everything as a list.
 
-Cuepost moves each video (and its thumbnail) to the Google Drive trash 24 hours after it has posted on every channel, unless another post still needs it. Turn this off in Setup under **Keep Google Drive tidy**. Drive keeps trashed files for 30 days.
+Cuepost moves each video (and its thumbnail) to the Google Drive trash 24 hours after it has posted on every channel, unless another post still needs it. Turn this off in Setup under **Keep Google Drive tidy**. Deleting a post in Cuepost also moves its video and thumbnail to the trash, unless another post uses them. Drive keeps trashed files for 30 days.
 
 ## Limits from the platforms
 

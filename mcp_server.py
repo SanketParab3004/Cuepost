@@ -123,7 +123,9 @@ def t_edit(a):
     ch.update(options(a))
     return view(app.post_action(a['id'], 'edit', ch))
 
-def t_cancel(a): ready(); app.post_action(a['id'], 'delete'); return {'ok': True, 'note': 'Removed from the queue. The video stays in Google Drive.'}
+def t_cancel(a):
+    ready(); p = app.post_action(a['id'], 'delete')
+    return {'ok': True, 'note': 'Removed from the queue. ' + ('Its video went to the Google Drive trash (restorable for 30 days).' if p['trashed_files'] or p.get('trashed') else 'The video stays in Google Drive because another post uses it.')}
 
 def t_retry(a):
     ready(); p = app.post_action(a['id'], 'retry')
@@ -149,7 +151,7 @@ TOOLS = [
     ('list_posts', 'List posts and how each platform went.', {'filter': {'type': 'string', 'enum': ['all', 'upcoming', 'posted', 'attention']}, 'limit': {'type': 'integer'}}, [], t_list),
     ('edit_post', 'Change a post that has not gone out yet: caption(s), time, accounts, YouTube title, Facebook tags, cover frame or thumbnail.',
      {'id': S, 'caption': S, 'when': WHEN, 'accounts': ACCTS, 'youtube_title': S, 'captions': CAPS, **EXTRA}, ['id'], t_edit),
-    ('cancel_post', 'Remove a post from the queue. The video stays in Google Drive.', {'id': S}, ['id'], t_cancel),
+    ('cancel_post', 'Remove a post from the queue. Its video goes to the Google Drive trash unless another post uses it.', {'id': S}, ['id'], t_cancel),
     ('retry_post', 'Retry a failed or partly posted post, only on the platforms that failed.', {'id': S}, ['id'], t_retry),
 ]
 BY_NAME = {t[0]: t for t in TOOLS}

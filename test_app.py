@@ -141,6 +141,12 @@ assert app.trash_posted() == []  # already done; o2 still waits for s2
 assert post_json('/api/settings', {'trash_after_24h': False}) == 200 and DRIVE['P']['settings'] == {'trash_after_24h': False}
 DRIVE['P']['posts'].append(mk('o5', 'done', old, 'V5'))
 assert app.trash_posted() == [] and json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/api/state').read())['trash_after_24h'] is False
+# deleting a post trashes its video and thumbnail, unless another post still uses them
+DRIVE['P'] = {'posts': [mk('d1', 'scheduled', new, 'W1', 'U1'), mk('d2', 'scheduled', new, 'W2'), mk('d3', 'scheduled', new, 'W2')]}
+patched.clear()
+assert post_json('/api/posts/d1/delete', {}) == 200 and [u for _, u, _ in patched] == ['W1', 'U1'], patched
+patched.clear()
+assert post_json('/api/posts/d2/delete', {}) == 200 and patched == []
 srv.shutdown()
 
 # Setup screen: secrets saved but never sent back; blank secret keeps the old one; bad repo refused

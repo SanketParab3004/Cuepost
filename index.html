@@ -943,7 +943,7 @@ $('go').onclick = () => save(false);
 $('goNow').onclick = () => save(true);
 $('mClose').onclick = () => closeModal();
 $('mDup').onclick = () => { const p = editing; closeModal(true); openPost(p, {dup:true}); };
-$('mDel').onclick = async () => { if (!confirm('Delete this post? The video stays in your Google Drive.')) return;
+$('mDel').onclick = async () => { if (!confirm('Delete this post? Its video and thumbnail also go to the Google Drive trash, unless another post uses them. You can restore them from the trash for 30 days.')) return;
   try { await api(`/api/posts/${editing.id}/delete`); closeModal(true); refresh(); } catch (e) { $('err').textContent = e.message; } };
 $('mRetry').onclick = async () => { try { $('mRetry').disabled = true; await api(`/api/posts/${editing.id}/retry`); closeModal(true); refresh(); } catch (e) { $('err').textContent = e.message; } finally { $('mRetry').disabled = false; } };
 $('newPost').onclick = () => openPost(null);
@@ -979,7 +979,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   try {
     if (b && b.dataset.rm) { if (confirm('Remove this account from Cuepost? You can add it again later.')) { await api(`/api/channels/${encodeURIComponent(b.dataset.rm)}/remove`); refresh(); } return; }
-    if (b && b.dataset.del) { if (confirm('Delete this post from your calendar? The video stays in your Google Drive.')) { await api(`/api/posts/${b.dataset.del}/delete`); refresh(); } return; }
+    if (b && b.dataset.del) { if (confirm('Delete this post? Its video and thumbnail also go to the Google Drive trash, unless another post uses them. You can restore them from the trash for 30 days.')) { await api(`/api/posts/${b.dataset.del}/delete`); refresh(); } return; }
     if (b && b.dataset.retry) { b.disabled = true; b.textContent = 'Retrying'; await api(`/api/posts/${b.dataset.retry}/retry`); refresh(); return; }
     if (b && b.dataset.dup) { openPost(S.posts.find(p => p.id === b.dataset.dup), {dup:true}); return; }
   } catch (err) { alert(err.message); return; }

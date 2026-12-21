@@ -40,7 +40,7 @@ def view(p):
     if p.get('fb_tags'): out['facebook_tags'] = p['fb_tags']
     if p.get('fb_title'): out['facebook_title'] = p['fb_title']
     if p.get('cover_ms') is not None: out['cover_frame_seconds'] = p['cover_ms'] / 1000
-    if p.get('thumb'): out['youtube_thumbnail'] = p['thumb']['name']
+    if p.get('thumb'): out['cover_image'] = p['thumb']['name']
     return out
 
 def per_account(d, what):
@@ -58,7 +58,8 @@ def options(a):
     if 'facebook_tags' in a: o['fb_tags'] = a['facebook_tags']
     if 'facebook_title' in a: o['fb_title'] = a['facebook_title']
     if 'cover_frame_seconds' in a: o['cover_ms'] = None if a['cover_frame_seconds'] is None else float(a['cover_frame_seconds']) * 1000
-    if a.get('youtube_thumbnail_path'): o['thumb'] = upload(a['youtube_thumbnail_path'])
+    path = a.get('thumbnail_path') or a.get('youtube_thumbnail_path')  # the old name still works
+    if path: o['thumb'] = upload(path)
     return o
 
 def upload(path):
@@ -146,7 +147,7 @@ CAPS = {'type': 'object', 'description': 'Optional: a different caption for some
 EXTRA = {'facebook_title': {**S, 'description': 'Title of the Facebook reel, up to 255 characters'},
          'facebook_tags': {**S, 'description': 'Hashtags added to the end of the Facebook caption only, e.g. "#science #space"'},
          'cover_frame_seconds': {'type': 'number', 'description': 'Second of the video to use as the cover on Instagram and TikTok'},
-         'youtube_thumbnail_path': {**S, 'description': 'A JPG on this PC, up to 2 MB, used as the cover image on YouTube (needs a phone-verified channel), Instagram and Facebook'}}
+         'thumbnail_path': {**S, 'description': 'A JPG on this PC, up to 2 MB, used as the cover image on YouTube (needs a phone-verified channel), Instagram and Facebook'}}
 TOOLS = [
     ('cuepost_status', 'What is set up in Cuepost: keys, Google Drive, connected accounts, whether posts go out with the PC off.', {}, [], t_status),
     ('list_accounts', 'List the connected social accounts you can post to.', {}, [], t_accounts),

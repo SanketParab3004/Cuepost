@@ -432,6 +432,13 @@ a.tile:hover{border-color:var(--primary)}
           <div id="accts" style="margin-top:16px"></div>
         </section>
 
+        <section class="card" id="setup-clean" aria-labelledby="h-cl">
+          <div class="card-head"><h3 id="h-cl">Keep Google Drive tidy</h3></div>
+          <label class="toggle"><input type="checkbox" id="trash24"><span>Move a video to the Google Drive trash 24 hours after it has posted on every channel</span></label>
+          <p class="help">Its thumbnail goes too. Videos still needed by a scheduled or failed post stay put. Drive keeps trashed files for 30 days, so you can restore one from the trash.</p>
+          <span id="trashMsg" role="status" class="muted"></span>
+        </section>
+
         <section class="card" id="setup-claude" aria-labelledby="h-c">
           <div class="card-head"><h3 id="h-c">Optional: let Claude run Cuepost</h3></div>
           <p class="muted">Claude can then check your queue, upload a video from this PC, write the caption, schedule, edit, cancel and retry posts for you. Your keys and logins are never shown to it.</p>
@@ -614,6 +621,7 @@ async function refresh() {
   document.querySelectorAll('#railList li').forEach(li => { const ok = st[li.dataset.step], m = li.querySelector('.mark'); li.classList.toggle('ok', ok); m.textContent = ok ? '✓' : m.dataset.n; });
   document.querySelectorAll('[data-state]').forEach(t => { const ok = st[t.dataset.state]; t.textContent = ok ? 'Done' : 'Not set'; t.classList.toggle('done', ok); });
 
+  $('trash24').checked = S.trash_after_24h !== false; $('trash24').disabled = !S.drive;
   $('drive').innerHTML = !S.drive ? 'Google Drive isn\'t connected yet'
     : `Saving to <b>${esc(S.drive.email || 'Google Drive')}</b>. ` + (S.online ? 'Posts go out even with your PC off.' : 'Posts go out while Cuepost is open.');
 
@@ -734,7 +742,8 @@ function inFilter(p) {
   return p.status === 'failed' || p.status === 'partial';
 }
 function results(p) {
-  return p.channels.map(k => { const r = p.results[k], n = esc(`${NAME[chan(k).type] || ''} ${chan(k).name}`.trim());
+  const gone = p.trashed ? `<div class="res"><span class="who">Video</span><span class="muted">Moved to the Google Drive trash ${esc(new Date(p.trashed).toLocaleString())}</span></div>` : '';
+  return gone + p.channels.map(k => { const r = p.results[k], n = esc(`${NAME[chan(k).type] || ''} ${chan(k).name}`.trim());
     if (!r) return `<div class="res"><span class="who">${n}</span><span class="muted">${p.status === 'publishing' ? 'uploading' : 'waiting'}</span></div>`;
     if (r.ok) return `<div class="res"><span class="who">${n}</span><span>${esc(r.msg)}</span>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">Open post</a>` : ''}</div>`;
     return `<div class="res bad"><span class="who">${n}</span><span>${esc(plain(r.msg))}</span><details><summary>Details</summary><pre>${esc(r.msg)}</pre></details></div>`;
@@ -834,13 +843,13 @@ $('thumbFrame').onclick = () => {
 function openPost(p, opts = {}) {
   editing = p && !opts.dup ? p : null;
   const ro = !!editing && editing.status !== 'scheduled';
-  media = p ? p.media : null; uploading = false;
+  media = p && !(opts.dup && p.trashed) ? p.media : null; uploading = false; // a trashed video can't be reused
   $('cap').value = p ? p.caption : ''; $('yt').value = p ? (p.yt_title || '') : '';
   caps = {...((p && p.captions) || {})}; capMode = Object.keys(caps).length ? 'each' : 'same'; times = {}; timeMode = 'same'; pvKey = null;
   $('fbtags').value = (p && p.fb_tags) || ''; localVideo = null; drawCover();
   const cv = p && p.cover_ms != null; $('coverOn').checked = cv; $('coverWrap').hidden = !cv;
   $('coverSec').value = cv ? (p.cover_ms / 1000).toFixed(1) : ''; $('cover').max = cv ? Math.max(p.cover_ms / 1000, 1) : 0; $('cover').value = cv ? p.cover_ms / 1000 : 0;
-  setThumb((p && p.thumb) || null);
+  setThumb((p && !p.trashed && p.thumb) || null);
   $('at').value = localInput(editing ? new Date(p.at) : opts.at || new Date(Math.ceil((Date.now() + 36e5) / 36e5) * 36e5));
   $('err').textContent = ''; $('whyoff').textContent = ''; $('file').value = '';
   renderPick();
@@ -1000,6 +1009,11 @@ document.querySelectorAll('[data-copyid]').forEach(b => b.onclick = async () => 
   const i = $(b.dataset.copyid); i.select();
   try { await navigator.clipboard.writeText(i.value); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); } catch {}
 });
+$('trash24').onchange = async () => {
+  const on = $('trash24').checked; $('trashMsg').textContent = 'Saving';
+  try { await api('/api/settings', {trash_after_24h: on}); $('trashMsg').textContent = on ? 'On.' : 'Off. Videos stay in Drive.'; }
+  catch (e) { $('trash24').checked = !on; $('trashMsg').textContent = e.message; }
+};
 $('online').onchange = () => {
   $('repoWrap').hidden = !$('online').checked;
   if ($('online').checked && !$('github_repo').value) $('github_repo').value = 'SanketParab3004/Cuepost';

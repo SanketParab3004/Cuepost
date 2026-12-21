@@ -127,6 +127,20 @@ pid = two[1]['id']
 assert post_json(f'/api/posts/{pid}/edit', {'captions': {'fb:1': 'fb only'}, 'fb_tags': '', 'cover_ms': None, 'thumb': None}) == 200
 e = stored(pid)
 assert app.caption(e, chs['fb:1']) == 'fb only' and e['cover_ms'] is None and e['thumb'] is None
+# 24 hours after a post went out everywhere, its video and thumbnail go to Drive trash; files other posts need stay
+old, new = app.iso(app.now() - timedelta(hours=25)), app.iso(app.now() - timedelta(hours=1))
+mk = lambda i, st, done, vid, th=None: {'id': i, 'status': st, 'at': done, 'done_at': done, 'channels': [], 'results': {}, 'caption': '',
+                                        'media': {'id': vid, 'name': 'v', 'size': 1, 'mime': 'video/mp4'}, **({'thumb': {'id': th}} if th else {})}
+DRIVE['P'] = {'posts': [mk('o1', 'done', old, 'V1', 'T1'), mk('o2', 'done', old, 'V2'), mk('s2', 'scheduled', new, 'V2'),
+                        mk('n3', 'done', new, 'V3'), mk('f4', 'failed', old, 'V4')]}
+patched = []
+app.req = lambda method, url, **kw: (patched.append((method, url.rsplit('/', 1)[1], kw.get('js'))), (200, {}, {}))[1]
+assert app.trash_posted() == ['V1', 'T1'] and all(m == 'PATCH' and js == {'trashed': True} for m, _, js in patched), patched
+assert stored('o1')['trashed'] and 'trashed' not in stored('o2') and 'trashed' not in stored('n3') and 'trashed' not in stored('f4')
+assert app.trash_posted() == []  # already done; o2 still waits for s2
+assert post_json('/api/settings', {'trash_after_24h': False}) == 200 and DRIVE['P']['settings'] == {'trash_after_24h': False}
+DRIVE['P']['posts'].append(mk('o5', 'done', old, 'V5'))
+assert app.trash_posted() == [] and json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/api/state').read())['trash_after_24h'] is False
 srv.shutdown()
 
 # Setup screen: secrets saved but never sent back; blank secret keeps the old one; bad repo refused

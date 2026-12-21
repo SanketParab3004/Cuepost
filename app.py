@@ -291,7 +291,9 @@ PUBLISH = {'youtube': publish_youtube, 'instagram': publish_instagram, 'facebook
 def store(p):
     def f(posts):
         for x in posts:
-            if x['id'] == p['id']: x['results'], x['status'] = p['results'], p['status']
+            if x['id'] == p['id']:
+                x['results'], x['status'] = p['results'], p['status']
+                if p.get('done_at'): x['done_at'] = p['done_at']
     try: change_posts(f)
     except Exception as e: print('Could not save the result to Drive:', e)
 
@@ -309,6 +311,7 @@ def run_post(p):
             p['results'][k] = {'ok': False, 'msg': str(e)[:600]}
         store(p)
     p['status'] = summarize(p)
+    if p['status'] == 'done': p['done_at'] = iso(now())
     store(p)
 
 def claim_due():
@@ -326,6 +329,45 @@ def run_due():
     for p in claim_due():
         print('Posting', p['id'], 'to', len(p['channels']), 'account(s)')
         run_post(p)
+    global last_clean
+    if time.time() - last_clean > 600:  # the PC checks every 30 s; trashing old videos every 10 min is plenty
+        last_clean = time.time()
+        try: trash_posted()
+        except Exception: traceback.print_exc()
+
+last_clean = 0
+KEEP = 24 * 3600
+
+def trash_posted():
+    """Move a video (and its thumbnail) to Drive trash 24 hours after its post went out everywhere.
+    A file any other post still needs (scheduled, failed, partly posted, or posted less than 24 hours ago) is left alone."""
+    with lock:
+        db = read_json(TOK['drive']['posts_file'], {'posts': []})
+        if not db.get('settings', {}).get('trash_after_24h', True): return []
+        t, gone = now(), []
+        old = lambda p: p['status'] == 'done' and (t - parse(p.get('done_at') or p['at'])).total_seconds() > KEEP
+        files = lambda p: [f['id'] for f in (p.get('media'), p.get('thumb')) if f and f.get('id')]
+        needed = {i for p in db['posts'] if not old(p) for i in files(p)}
+        for p in db['posts']:
+            if not old(p) or p.get('trashed') or any(i in needed for i in files(p)): continue  # mark it only once its video is really gone
+            try:
+                for i in files(p):
+                    if i not in gone:
+                        req('PATCH', f'https://www.googleapis.com/drive/v3/files/{i}', js={'trashed': True}, headers=gauth(), ok=(200, 404))
+                        gone.append(i)
+                p['trashed'] = iso(t)
+            except Exception as e: print('Could not move a posted video to the trash:', e)  # tried again next time
+        if any(p.get('trashed') == iso(t) for p in db['posts']): write_json(TOK['drive']['posts_file'], db)
+        if gone: print('Moved', len(gone), 'posted file(s) to Google Drive trash')
+        return gone
+
+def set_settings(body):
+    def f(db):
+        st = db.setdefault('settings', {})
+        if 'trash_after_24h' in body: st['trash_after_24h'] = bool(body['trash_after_24h'])
+    with lock:
+        db = read_json(TOK['drive']['posts_file'], {'posts': []}); f(db)
+        write_json(TOK['drive']['posts_file'], db)
 
 def scheduler():
     while True:
@@ -445,14 +487,16 @@ def oauth_callback(provider, q):
 
 # ---------- web ----------
 def public_state():
-    posts, err = [], ''
+    posts, err, settings = [], '', {}
     if (TOK.get('drive') or {}).get('posts_file'):
-        try: load_channels(); posts = read_posts()
+        try:
+            load_channels(); db = read_json(TOK['drive']['posts_file'], {'posts': []})
+            posts, settings = db['posts'], db.get('settings', {})
         except Exception as e: err = f'Could not reach Google Drive: {e}'[:300]
     return {
         'config': {'google': bool(CFG.get('google_client_id')), 'meta': bool(CFG.get('meta_app_id')), 'tiktok': bool(CFG.get('tiktok_client_key'))},
         'drive': {'email': TOK['drive'].get('email', '')} if TOK.get('drive') else None,
-        'online': ONLINE, 'error': err,
+        'online': ONLINE, 'error': err, 'trash_after_24h': settings.get('trash_after_24h', True),
         'channels': [{'key': k, 'type': c['type'], 'name': c['name']} for k, c in TOK['channels'].items()],
         'posts': sorted(posts, key=lambda p: p['at'], reverse=True),
     }
@@ -497,6 +541,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 mime = s.headers.get('Content-Type') or 'video/mp4'
                 return s.send(200, drive_upload_stream(name, mime, size, s.rfile.read))
             body = json.loads(s.rfile.read(int(s.headers.get('Content-Length', 0))) or b'{}')
+            if parts == ['api', 'settings']:
+                if not (TOK.get('drive') or {}).get('posts_file'): raise ApiError('Connect Google Drive first')
+                set_settings(body); return s.send(200, {'ok': True})
             if parts == ['api', 'config']:
                 return s.send(200, {'msg': save_config(body)})
             if parts[:2] == ['api', 'posts'] and len(parts) == 2:

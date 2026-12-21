@@ -21,6 +21,7 @@ p.stdin.close(); p.wait(10)
 # 2. In process, against a fake Drive
 import mcp_server as m
 app = m.app
+import tempfile as _t; _tmp = _t.mkdtemp(); app.CFG_FILE, app.TOK_FILE = _tmp + '/config.json', _tmp + '/tokens.json'  # never write the real logins
 DRIVE = {'P': {'posts': []}, 'C': {'channels': {'ig:1': {'type': 'instagram', 'id': '1', 'name': '@sanky', 'token': 'SECRET'},
                                                 'yt:9': {'type': 'youtube', 'name': 'Sanky', 'refresh_token': 'SECRET'}}}}
 app.TOK['drive'] = {'refresh_token': 'SECRET', 'posts_file': 'P', 'channels_file': 'C', 'media_folder': 'M', 'email': 'me@x.com'}

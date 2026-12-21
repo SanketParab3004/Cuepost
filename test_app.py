@@ -2,6 +2,7 @@
 import io, json, os, subprocess, sys, threading, urllib.request, urllib.error
 from datetime import timedelta
 import app
+import tempfile as _t; _tmp = _t.mkdtemp(); app.CFG_FILE, app.TOK_FILE = _tmp + '/config.json', _tmp + '/tokens.json'  # never write the real logins
 
 MB = 1024 * 1024
 
@@ -198,6 +199,8 @@ assert 'when you connect Google Drive' in app.save_config({'github_repo': 'me/Cu
 # The online job exits cleanly when it has not been set up yet
 env = {k: v for k, v in os.environ.items() if not k.startswith(('GOOGLE_', 'TIKTOK_'))}
 env['GITHUB_ACTIONS'] = 'true'
-r = subprocess.run([sys.executable, 'app.py', '--once'], cwd=os.path.dirname(os.path.abspath(__file__)), env=env, capture_output=True, text=True)
+bare = tempfile.mkdtemp()  # a fresh folder with no config.json or tokens.json, like the GitHub runner
+import shutil; shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'app.py'), bare)
+r = subprocess.run([sys.executable, 'app.py', '--once'], cwd=bare, env=env, capture_output=True, text=True)
 assert r.returncode == 0 and 'Not set up yet' in r.stdout, (r.returncode, r.stdout, r.stderr)
 print('all checks passed')

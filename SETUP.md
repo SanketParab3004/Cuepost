@@ -20,9 +20,14 @@ After saving, click **Connect Google Drive**, then add YouTube, Instagram / Face
 1. Double-click `start.bat`.
 2. Click **Create Post**, or click an empty slot in the calendar to start at that time.
 3. Pick the channels at the top, write the caption, then click **Insert video**. It uploads into your Google Drive.
-4. Set the date and time and click **Add to calendar**, or click **Post now**.
-5. Close it and turn your PC off if you like. With online posting on, GitHub checks every 5 minutes, so posts usually go out within 5 to 15 minutes of their time. **Post now** starts the job straight away.
-6. Green posts went out and red ones didn't. Click a post to edit it, or to see what happened; **Retry failed** re-sends only to the platforms that failed. The list button at the top right shows everything as a list.
+4. Optional, under the caption:
+   - **Captions: Different per channel** gives each channel its own caption. Leave one empty to use the main caption.
+   - **Time: Different per channel** gives a channel its own time. Each different time shows as its own post in the calendar.
+   - **Facebook settings, Tags** adds hashtags to the end of the Facebook caption only.
+   - **Thumbnail, Pick a cover frame** picks the cover for Instagram and TikTok. **YouTube thumbnail** takes an image (JPG or PNG, up to 2 MB) or the cover frame; YouTube only allows custom thumbnails on phone-verified channels. Facebook picks its own cover.
+5. Set the date and time and click **Add to calendar**, or click **Post now**.
+6. Close it and turn your PC off if you like. With online posting on, GitHub checks every 5 minutes, so posts usually go out within 5 to 15 minutes of their time. **Post now** starts the job straight away.
+7. Green posts went out and red ones didn't. Click a post to edit it, or to see what happened; **Retry failed** re-sends only to the platforms that failed. The list button at the top right shows everything as a list.
 
 ## Limits from the platforms
 

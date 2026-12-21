@@ -48,6 +48,10 @@ app.req, app.drive_open = ig_req, lambda fid: io.BytesIO(b'0123456789')
 post = {'caption': 'hi', 'media': {'id': 'F1', 'name': 'v.mp4', 'size': 10, 'mime': 'video/mp4'}}
 assert app.publish_instagram({'id': 'IG', 'token': 'T'}, post) == 'https://instagram.com/reel/x'
 assert seq == ['IG/media', 'C1', 'C1', 'IG/media_publish', 'M1'], seq
+forms = []
+app.req = lambda method, url, form=None, **kw: (forms.append(form), ig_req(method, url, form=form, **kw))[1]
+app.publish_instagram({'id': 'IG', 'token': 'T', 'key': 'ig:1', 'type': 'instagram'}, {**post, 'captions': {'ig:1': 'own'}, 'cover_ms': 2000})
+assert forms[0]['caption'] == 'own' and forms[0]['thumb_offset'] == '2000', forms[0]
 
 # Fake Drive for the post list and logins
 DRIVE = {'P': {'posts': []}, 'C': {'channels': {'ig:1': {'type': 'instagram', 'name': '@me', 'token': 'SECRET'},
@@ -103,6 +107,26 @@ pid = DRIVE['P']['posts'][0]['id']  # the page's Edit Post window
 assert post_json(f'/api/posts/{pid}/edit', {'caption': 'new', 'channels': ['ig:1'], 'at': '2030-01-02T10:00:00.000Z'}) == 200
 assert DRIVE['P']['posts'][0]['caption'] == 'new' and DRIVE['P']['posts'][0]['at'] == '2030-01-02T10:00:00Z'
 assert post_json(f'/api/posts/{pid}/edit', {'channels': []}) == 400
+# separate captions, separate times, Facebook tags, cover frame and thumbnail
+DRIVE['P']['posts'] = []
+DRIVE['C']['channels']['fb:1'] = {'type': 'facebook', 'name': 'Page', 'token': 'SECRET'}
+app.load_channels()
+body = {'media': m, 'channels': ['ig:1', 'yt:1', 'fb:1'], 'caption': 'main', 'at': '2030-01-01T10:00:00.000Z',
+        'captions': {'ig:1': 'for insta', 'yt:1': '  '}, 'times': {'fb:1': '2030-01-01T12:00:00.000Z'},
+        'fb_tags': 'science, #space', 'cover_ms': 1500, 'thumb': {'id': 'T1', 'name': 't.jpg', 'size': 1000, 'mime': 'image/jpeg'}}
+assert post_json('/api/posts', body) == 200
+two = sorted(DRIVE['P']['posts'], key=lambda p: p['at'])
+assert [p['channels'] for p in two] == [['ig:1', 'yt:1'], ['fb:1']] and two[1]['at'] == '2030-01-01T12:00:00Z'
+assert two[0]['group'] == two[1]['group'] and two[0]['captions'] == {'ig:1': 'for insta'} and two[1]['captions'] == {}
+chs = app.TOK['channels']
+assert app.caption(two[0], chs['ig:1']) == 'for insta' and app.caption(two[0], chs['yt:1']) == 'main'
+assert app.caption(two[1], chs['fb:1']) == 'main\n\n#science #space' and two[0]['cover_ms'] == 1500 and two[0]['thumb']['id'] == 'T1'
+assert post_json('/api/posts', {**body, 'thumb': {'id': 'x', 'name': 'a.mp4', 'size': 1, 'mime': 'video/mp4'}}) == 400
+assert post_json('/api/posts', {**body, 'cover_ms': 'soon'}) == 400
+pid = two[1]['id']
+assert post_json(f'/api/posts/{pid}/edit', {'captions': {'fb:1': 'fb only'}, 'fb_tags': '', 'cover_ms': None, 'thumb': None}) == 200
+e = stored(pid)
+assert app.caption(e, chs['fb:1']) == 'fb only' and e['cover_ms'] is None and e['thumb'] is None
 srv.shutdown()
 
 # Setup screen: secrets saved but never sent back; blank secret keeps the old one; bad repo refused

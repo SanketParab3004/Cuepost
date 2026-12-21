@@ -191,20 +191,44 @@ def tiktok_chunks(size):
     c = 10 * 1024 * 1024
     return c, size // c
 
+def caption(p, ch):
+    """This account's caption: its own if set, else the shared one. Facebook tags go on the end as hashtags."""
+    c = (p.get('captions') or {}).get(ch.get('key')) or p['caption']
+    tags = ' '.join(t if t.startswith('#') else '#' + t for t in (p.get('fb_tags') or '').replace(',', ' ').split())
+    return (c + '\n\n' + tags).strip() if ch.get('type') == 'facebook' and tags else c
+
+def youtube_thumbnail(auth, vid, thumb):
+    """YouTube only keeps a custom thumbnail once the video has processed, so wait for that first (up to ~5 min)."""
+    for _ in range(30):
+        _, _, v = req('GET', f'https://www.googleapis.com/youtube/v3/videos?part=status,processingDetails&id={vid}', headers=auth)
+        it = (v.get('items') or [{}])[0]
+        if it.get('status', {}).get('uploadStatus') != 'uploaded' or it.get('processingDetails', {}).get('processingStatus') == 'succeeded': break
+        time.sleep(10)
+    req('POST', f'https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={vid}&uploadType=media', data=drive_open(thumb['id']),
+        headers={**auth, 'Content-Type': thumb['mime'], 'Content-Length': str(thumb['size'])}, timeout=300)
+
 def publish_youtube(ch, p):
-    title = (p.get('yt_title') or p['caption'].split('\n')[0] or p['media']['name']).strip()[:100]
+    text = caption(p, ch)
+    title = (p.get('yt_title') or text.split('\n')[0] or p['media']['name']).strip()[:100]
     auth = {'Authorization': 'Bearer ' + google_token(ch)}
     _, h, _ = req('POST', 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',
-                  js={'snippet': {'title': title, 'description': p['caption'][:5000], 'categoryId': '22'},
+                  js={'snippet': {'title': title, 'description': text[:5000], 'categoryId': '22'},
                       'status': {'privacyStatus': 'public', 'selfDeclaredMadeForKids': False}},
                   headers={**auth, 'X-Upload-Content-Length': str(p['media']['size']), 'X-Upload-Content-Type': p['media']['mime']})
     _, _, b = req('PUT', h['Location'], data=drive_open(p['media']['id']),
                   headers={**auth, 'Content-Length': str(p['media']['size']), 'Content-Type': p['media']['mime']}, timeout=1800)
-    return f"https://youtube.com/shorts/{b['id']}"
+    url = f"https://youtube.com/shorts/{b['id']}"
+    if p.get('thumb'):
+        try: youtube_thumbnail(auth, b['id'], p['thumb'])
+        except Exception as e:
+            hint = ' Custom thumbnails need a phone-verified channel: youtube.com/verify.' if 'forbidden' in str(e).lower() or '403' in str(e) else ''
+            return url, f'Posted, but the thumbnail was not set.{hint} ({str(e)[:200]})'
+    return url
 
 def publish_instagram(ch, p):
     tok, size = ch['token'], p['media']['size']
-    _, _, c = req('POST', f"{GRAPH}/{ch['id']}/media", form={'media_type': 'REELS', 'upload_type': 'resumable', 'caption': p['caption'], 'access_token': tok})
+    _, _, c = req('POST', f"{GRAPH}/{ch['id']}/media", form={'media_type': 'REELS', 'upload_type': 'resumable', 'caption': caption(p, ch), 'access_token': tok,
+                                                          **({'thumb_offset': str(p['cover_ms'])} if p.get('cover_ms') is not None else {})})
     req('POST', c.get('uri') or f"https://rupload.facebook.com/ig-api-upload/v25.0/{c['id']}", data=drive_open(p['media']['id']),
         headers={'Authorization': 'OAuth ' + tok, 'offset': '0', 'file_size': str(size), 'Content-Length': str(size)}, timeout=1800)
     for _ in range(120):  # Instagram processes the video before it can be published (up to ~10 min)
@@ -223,7 +247,7 @@ def publish_facebook(ch, p):
     req('POST', f"https://rupload.facebook.com/video-upload/v25.0/{s['video_id']}", data=drive_open(p['media']['id']),
         headers={'Authorization': 'OAuth ' + tok, 'offset': '0', 'file_size': str(size), 'Content-Length': str(size), 'Content-Type': 'application/octet-stream'}, timeout=1800)
     req('POST', f"{GRAPH}/{ch['id']}/video_reels", form={'upload_phase': 'finish', 'video_id': s['video_id'], 'video_state': 'PUBLISHED',
-                                                          'description': p['caption'], 'access_token': tok})
+                                                          'description': caption(p, ch), 'access_token': tok})
     return f"https://www.facebook.com/reel/{s['video_id']}"
 
 def tiktok_token(ch):
@@ -242,7 +266,8 @@ def publish_tiktok(ch, p):
     opts = ci['data']['privacy_level_options']  # unaudited apps only get SELF_ONLY
     size = p['media']['size']; chunk, count = tiktok_chunks(size)
     _, _, b = req('POST', 'https://open.tiktokapis.com/v2/post/publish/video/init/', headers=auth, js={
-        'post_info': {'title': p['caption'][:2200], 'privacy_level': 'PUBLIC_TO_EVERYONE' if 'PUBLIC_TO_EVERYONE' in opts else opts[0]},
+        'post_info': {'title': caption(p, ch)[:2200], 'privacy_level': 'PUBLIC_TO_EVERYONE' if 'PUBLIC_TO_EVERYONE' in opts else opts[0],
+                      **({'video_cover_timestamp_ms': int(p['cover_ms'])} if p.get('cover_ms') is not None else {})},
         'source_info': {'source': 'FILE_UPLOAD', 'video_size': size, 'chunk_size': chunk, 'total_chunk_count': count}})
     pid, url, src = b['data']['publish_id'], b['data']['upload_url'], drive_open(p['media']['id'])
     for i in range(count):
@@ -496,13 +521,37 @@ def new_post(body):
     if not m.get('id') or not body.get('channels'): raise ApiError('Pick a video and at least one account')
     unknown = [k for k in body['channels'] if k not in TOK['channels']] if TOK['channels'] else []
     if unknown: raise ApiError(f'Unknown account(s): {", ".join(unknown)}')
-    at = parse(body['at']) if body.get('at') else now()
-    p = {'id': uuid.uuid4().hex[:12], 'caption': body.get('caption', '')[:2200], 'yt_title': body.get('yt_title', '')[:100],
-         'media': {k: m[k] for k in ('id', 'name', 'size', 'mime')}, 'channels': list(body['channels']),
-         'at': iso(at), 'status': 'scheduled', 'results': {}, 'created': iso(now())}
-    change_posts(lambda posts: posts.append(p))
-    if ONLINE and at <= now(): kick_online()
-    return p
+    chans, extra = list(body['channels']), extras(body)
+    caps = {k: str(v)[:2200] for k, v in (body.get('captions') or {}).items() if k in chans and str(v or '').strip()}
+    times = {k: v for k, v in (body.get('times') or {}).items() if k in chans and v}
+    groups = {}  # an account with its own time becomes its own post, so the scheduler stays one-time-per-post
+    for k in chans: groups.setdefault(times.get(k) or body.get('at') or '', []).append(k)
+    gid, made = uuid.uuid4().hex[:12], []
+    for t, ks in groups.items():
+        at = parse(t) if t else now()
+        made.append({'id': uuid.uuid4().hex[:12], 'caption': body.get('caption', '')[:2200], 'yt_title': body.get('yt_title', '')[:100],
+                     'media': {k: m[k] for k in ('id', 'name', 'size', 'mime')}, 'channels': ks, 'captions': {k: caps[k] for k in ks if k in caps},
+                     **extra, **({'group': gid} if len(groups) > 1 else {}),
+                     'at': iso(at), 'status': 'scheduled', 'results': {}, 'created': iso(now())})
+    change_posts(lambda posts: posts.extend(made))
+    if ONLINE and any(parse(p['at']) <= now() for p in made): kick_online()
+    return made[0] if len(made) == 1 else {**made[0], 'group_posts': made}
+
+def extras(c):
+    """Facebook tags, cover frame (Instagram, TikTok) and thumbnail image (YouTube), checked."""
+    out = {}
+    if 'fb_tags' in c: out['fb_tags'] = str(c['fb_tags'] or '')[:500]
+    if 'cover_ms' in c:
+        if c['cover_ms'] in (None, ''): out['cover_ms'] = None
+        else:
+            try: out['cover_ms'] = max(0, int(float(c['cover_ms'])))
+            except (TypeError, ValueError): raise ApiError('The cover frame must be a time in milliseconds')
+    if 'thumb' in c:
+        t = c['thumb'] or None
+        if t and (not t.get('id') or not str(t.get('mime', '')).startswith('image/')): raise ApiError('The thumbnail must be an image')
+        if t and int(t.get('size', 0)) > 2 * 1024 * 1024: raise ApiError('YouTube thumbnails must be 2 MB or smaller')
+        out['thumb'] = {k: t[k] for k in ('id', 'name', 'size', 'mime')} if t else None
+    return out
 
 def post_action(pid, action, changes=None):
     """delete, retry (only the failed platforms) or edit (a post that has not started yet)."""
@@ -524,6 +573,9 @@ def post_action(pid, action, changes=None):
             if 'channels' in c:
                 if not c['channels']: raise ApiError('A post needs at least one account')
                 p['channels'] = list(c['channels'])
+            if 'captions' in c:
+                p['captions'] = {k: str(v)[:2200] for k, v in (c['captions'] or {}).items() if k in p['channels'] and str(v or '').strip()}
+            p.update(extras(c))
         else: raise ApiError('Unknown action')
         return json.loads(json.dumps(p))
     p = change_posts(f)

@@ -52,4 +52,9 @@ assert err('retry_post', id=p2['id'])['isError']  # nothing failed there
 assert call('cancel_post', id=p1['id'])['ok'] and len(DRIVE['P']['posts']) == 1
 assert 'SECRET' not in json.dumps(call('list_posts'))
 assert call('connect_account_link', platform='TikTok')['open_in_browser'].endswith('/connect/tiktok')
+g = call('create_post', video_path=vid, caption='main', accounts=['instagram', 'youtube'], when='2030-02-01T10:00:00Z',
+         captions={'@sanky': 'insta words'}, times={'youtube': '2030-02-01T12:00:00Z'}, facebook_tags='#a', cover_frame_seconds=1.5)
+assert [x['accounts'] for x in g['posts']] == [['@sanky (Instagram)'], ['Sanky (YouTube)']], g
+assert g['posts'][0]['captions'] == {'@sanky (Instagram)': 'insta words'} and g['posts'][1]['when_utc'] == '2030-02-01T12:00:00Z'
+assert g['posts'][0]['cover_frame_seconds'] == 1.5 and g['posts'][0]['facebook_tags'] == '#a'
 print('all MCP checks passed', file=sys.stderr)

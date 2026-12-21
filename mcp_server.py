@@ -31,10 +31,33 @@ def resolve(names):
     return out
 
 def view(p):
+    if p.get('group_posts'): return {'posts': [view(x) for x in p['group_posts']], 'note': 'Accounts with their own time were saved as separate posts.'}
     names = {k: c['name'] + ' (' + NAME[c['type']] + ')' for k, c in app.TOK['channels'].items()}
-    return {'id': p['id'], 'status': p['status'], 'when_utc': p['at'], 'caption': p['caption'], 'youtube_title': p.get('yt_title', ''),
-            'video': p['media']['name'], 'accounts': [names.get(k, k) for k in p['channels']],
-            'results': {names.get(k, k): r for k, r in p['results'].items()}}
+    out = {'id': p['id'], 'status': p['status'], 'when_utc': p['at'], 'caption': p['caption'], 'youtube_title': p.get('yt_title', ''),
+           'video': p['media']['name'], 'accounts': [names.get(k, k) for k in p['channels']],
+           'results': {names.get(k, k): r for k, r in p['results'].items()}}
+    if p.get('captions'): out['captions'] = {names.get(k, k): v for k, v in p['captions'].items()}
+    if p.get('fb_tags'): out['facebook_tags'] = p['fb_tags']
+    if p.get('cover_ms') is not None: out['cover_frame_seconds'] = p['cover_ms'] / 1000
+    if p.get('thumb'): out['youtube_thumbnail'] = p['thumb']['name']
+    return out
+
+def per_account(d, what):
+    """{account name or id: value} to {account key: value}; one name may not match several accounts."""
+    out = {}
+    for n, v in (d or {}).items():
+        ks = resolve([n])
+        if len(ks) > 1: raise app.ApiError(f'"{n}" matches several accounts; use one account name or id for {what}')
+        out[ks[0]] = v
+    return out
+
+def options(a):
+    """Facebook tags, cover frame and YouTube thumbnail, as the app expects them."""
+    o = {}
+    if 'facebook_tags' in a: o['fb_tags'] = a['facebook_tags']
+    if 'cover_frame_seconds' in a: o['cover_ms'] = None if a['cover_frame_seconds'] is None else float(a['cover_frame_seconds']) * 1000
+    if a.get('youtube_thumbnail_path'): o['thumb'] = upload(a['youtube_thumbnail_path'])
+    return o
 
 def upload(path):
     path = os.path.abspath(os.path.expanduser(path))
@@ -74,8 +97,12 @@ def t_create(a):
     media = a.get('video') or (upload(a['video_path']) if a.get('video_path') else None)
     if not media: raise app.ApiError('Give video_path (a file on this PC) or video (from upload_video)')
     p = app.new_post({'media': media, 'caption': a.get('caption', ''), 'yt_title': a.get('youtube_title', ''),
-                      'channels': resolve(a.get('accounts')), 'at': a.get('when')})
+                      'channels': resolve(a.get('accounts')), 'at': a.get('when'), 'captions': per_account(a.get('captions'), 'captions'),
+                      'times': per_account(a.get('times'), 'times'), **options(a)})
     out = view(p)
+    if p.get('group_posts'):
+        if any(app.parse(x['at']) <= app.now() for x in p['group_posts']): go_now()
+        return out
     if not a.get('when'): out['note'] = go_now()
     elif app.ONLINE: out['note'] = 'Scheduled. GitHub checks every 5 minutes, so it goes out within about 5 to 15 minutes of this time, even with the PC off.'
     else: out['note'] = 'Scheduled. Cuepost must be open on this PC at that time, or turn on posting with the PC off in Setup.'
@@ -92,6 +119,8 @@ def t_edit(a):
     ready()
     ch = {k2: a[k] for k, k2 in (('caption', 'caption'), ('youtube_title', 'yt_title'), ('when', 'at')) if k in a}
     if 'accounts' in a: ch['channels'] = resolve(a['accounts'])
+    if 'captions' in a: ch['captions'] = per_account(a['captions'], 'captions')
+    ch.update(options(a))
     return view(app.post_action(a['id'], 'edit', ch))
 
 def t_cancel(a): ready(); app.post_action(a['id'], 'delete'); return {'ok': True, 'note': 'Removed from the queue. The video stays in Google Drive.'}
@@ -103,6 +132,10 @@ def t_retry(a):
 S = {'type': 'string'}
 ACCTS = {'type': 'array', 'items': S, 'description': 'Account ids, names (e.g. @sanky) or platforms (instagram, facebook, tiktok, youtube). See list_accounts.'}
 WHEN = {'type': 'string', 'description': 'ISO 8601 time with a timezone, e.g. 2026-12-24T18:30:00+05:30. Leave out to post now.'}
+CAPS = {'type': 'object', 'description': 'Optional: a different caption for some accounts, {account: caption}. Others use caption.'}
+EXTRA = {'facebook_tags': {**S, 'description': 'Hashtags added to the end of the Facebook caption only, e.g. "#science #space"'},
+         'cover_frame_seconds': {'type': 'number', 'description': 'Second of the video to use as the cover on Instagram and TikTok'},
+         'youtube_thumbnail_path': {**S, 'description': 'JPG or PNG on this PC, up to 2 MB, set as the YouTube thumbnail (needs a phone-verified channel)'}}
 TOOLS = [
     ('cuepost_status', 'What is set up in Cuepost: keys, Google Drive, connected accounts, whether posts go out with the PC off.', {}, [], t_status),
     ('list_accounts', 'List the connected social accounts you can post to.', {}, [], t_accounts),
@@ -110,10 +143,12 @@ TOOLS = [
     ('upload_video', 'Upload a video file from this PC into the Cuepost folder in Google Drive.', {'path': {**S, 'description': 'Full path to the video file'}}, ['path'], t_upload),
     ('create_post', 'Post or schedule a video to one or more accounts. Give video_path, or video from upload_video.',
      {'video_path': S, 'video': {'type': 'object', 'description': 'The video object upload_video returned'}, 'caption': {**S, 'description': 'Up to 2,200 characters, hashtags included'},
-      'accounts': ACCTS, 'when': WHEN, 'youtube_title': {**S, 'description': 'Up to 100 characters; defaults to the caption first line'}}, ['accounts'], t_create),
+      'accounts': ACCTS, 'when': WHEN, 'youtube_title': {**S, 'description': 'Up to 100 characters; defaults to the caption first line'},
+      'captions': CAPS, 'times': {'type': 'object', 'description': 'Optional: a different time for some accounts, {account: ISO time}. Each distinct time becomes its own post.'}, **EXTRA},
+     ['accounts'], t_create),
     ('list_posts', 'List posts and how each platform went.', {'filter': {'type': 'string', 'enum': ['all', 'upcoming', 'posted', 'attention']}, 'limit': {'type': 'integer'}}, [], t_list),
-    ('edit_post', 'Change a post that has not gone out yet: caption, time, accounts or YouTube title.',
-     {'id': S, 'caption': S, 'when': WHEN, 'accounts': ACCTS, 'youtube_title': S}, ['id'], t_edit),
+    ('edit_post', 'Change a post that has not gone out yet: caption(s), time, accounts, YouTube title, Facebook tags, cover frame or thumbnail.',
+     {'id': S, 'caption': S, 'when': WHEN, 'accounts': ACCTS, 'youtube_title': S, 'captions': CAPS, **EXTRA}, ['id'], t_edit),
     ('cancel_post', 'Remove a post from the queue. The video stays in Google Drive.', {'id': S}, ['id'], t_cancel),
     ('retry_post', 'Retry a failed or partly posted post, only on the platforms that failed.', {'id': S}, ['id'], t_retry),
 ]

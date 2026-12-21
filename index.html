@@ -487,6 +487,8 @@ a.tile:hover{border-color:var(--primary)}
           <div class="box" id="timesEach" hidden><h4>Time per channel</h4><p class="help">Leave one empty to use the time at the bottom. Each different time shows as its own post in the calendar.</p><div class="each" id="timeList"></div></div>
           <div class="box" id="fbwrap" hidden>
             <h4><span class="pb pb-facebook"><svg viewBox="0 0 10 10"><path d="M5.6 9.2V5.6h1.2l.2-1.4H5.6v-.9c0-.4.1-.7.7-.7h.7V1.4L6 1.3c-1.1 0-1.8.7-1.8 1.9v1H3v1.4h1.2v3.6z" fill="#fff"/></svg></span>Facebook settings</h4>
+            <label class="lbl" for="fbtitle">Title</label>
+            <input id="fbtitle" type="text" maxlength="255" placeholder="Optional">
             <label class="lbl" for="fbtags">Tags</label>
             <input id="fbtags" type="text" maxlength="500" placeholder="#science #space">
             <p class="help">Added as hashtags at the end of the Facebook caption only. Facebook doesn't let apps tag people or Pages in reels.</p>
@@ -846,7 +848,7 @@ function openPost(p, opts = {}) {
   media = p && !(opts.dup && p.trashed) ? p.media : null; uploading = false; // a trashed video can't be reused
   $('cap').value = p ? p.caption : ''; $('yt').value = p ? (p.yt_title || '') : '';
   caps = {...((p && p.captions) || {})}; capMode = Object.keys(caps).length ? 'each' : 'same'; times = {}; timeMode = 'same'; pvKey = null;
-  $('fbtags').value = (p && p.fb_tags) || ''; localVideo = null; drawCover();
+  $('fbtags').value = (p && p.fb_tags) || ''; $('fbtitle').value = (p && p.fb_title) || ''; localVideo = null; drawCover();
   const cv = p && p.cover_ms != null; $('coverOn').checked = cv; $('coverWrap').hidden = !cv;
   $('coverSec').value = cv ? (p.cover_ms / 1000).toFixed(1) : ''; $('cover').max = cv ? Math.max(p.cover_ms / 1000, 1) : 0; $('cover').value = cv ? p.cover_ms / 1000 : 0;
   setThumb((p && !p.trashed && p.thumb) || null);
@@ -857,7 +859,7 @@ function openPost(p, opts = {}) {
   $('mTitle').textContent = !editing ? 'Create Post' : ro ? 'Post details' : 'Edit Post';
   $('up').innerHTML = media ? `<div class="picked"><div><p class="name">${esc(media.name)}</p><p class="muted" style="margin:0">In your Google Drive${editing ? '. To use another video, delete this post and make a new one.' : ''}</p></div></div>` : '';
   $('drop').hidden = !!editing;
-  for (const el of [$('cap'), $('yt'), $('at'), $('fbtags'), $('coverOn'), $('cover'), $('coverSec'), $('thumbFile'), $('thumbClear')]) el.disabled = ro;
+  for (const el of [$('cap'), $('yt'), $('at'), $('fbtags'), $('fbtitle'), $('coverOn'), $('cover'), $('coverSec'), $('thumbFile'), $('thumbClear')]) el.disabled = ro;
   document.querySelectorAll('[data-capmode], [data-timemode]').forEach(b => b.disabled = ro);
   $('thumbFrame').hidden = true;
   document.querySelectorAll('#pick input').forEach(i => i.disabled = ro);
@@ -929,7 +931,7 @@ async function save(now) {
   const channels = [...document.querySelectorAll('#pick input:checked')].map(i => i.value);
   const at = now ? null : new Date($('at').value).toISOString();
   const extra = {captions: capMode === 'each' ? Object.fromEntries(channels.filter(k => (caps[k] || '').trim()).map(k => [k, caps[k]])) : {},
-    fb_tags: $('fbtags').value, cover_ms: $('coverOn').checked ? Math.round((parseFloat($('coverSec').value) || 0) * 1000) : null, thumb};
+    fb_tags: $('fbtags').value, fb_title: $('fbtitle').value, cover_ms: $('coverOn').checked ? Math.round((parseFloat($('coverSec').value) || 0) * 1000) : null, thumb};
   const own = timeMode === 'each' ? Object.fromEntries(channels.filter(k => times[k]).map(k => [k, new Date(times[k]).toISOString()])) : {};
   try {
     if (editing) await api(`/api/posts/${editing.id}/edit`, {caption: $('cap').value, yt_title: $('yt').value, channels, at: at || '', ...extra});

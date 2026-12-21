@@ -247,7 +247,8 @@ def publish_facebook(ch, p):
     req('POST', f"https://rupload.facebook.com/video-upload/v25.0/{s['video_id']}", data=drive_open(p['media']['id']),
         headers={'Authorization': 'OAuth ' + tok, 'offset': '0', 'file_size': str(size), 'Content-Length': str(size), 'Content-Type': 'application/octet-stream'}, timeout=1800)
     req('POST', f"{GRAPH}/{ch['id']}/video_reels", form={'upload_phase': 'finish', 'video_id': s['video_id'], 'video_state': 'PUBLISHED',
-                                                          'description': caption(p, ch), 'access_token': tok})
+                                                          'description': caption(p, ch), 'access_token': tok,
+                                                          **({'title': p['fb_title']} if p.get('fb_title') else {})})
     return f"https://www.facebook.com/reel/{s['video_id']}"
 
 def tiktok_token(ch):
@@ -602,6 +603,7 @@ def extras(c):
     """Facebook tags, cover frame (Instagram, TikTok) and thumbnail image (YouTube), checked."""
     out = {}
     if 'fb_tags' in c: out['fb_tags'] = str(c['fb_tags'] or '')[:500]
+    if 'fb_title' in c: out['fb_title'] = str(c['fb_title'] or '').strip()[:255]
     if 'cover_ms' in c:
         if c['cover_ms'] in (None, ''): out['cover_ms'] = None
         else:

@@ -23,7 +23,7 @@ After saving, click **Connect Google Drive**, then add YouTube, Instagram / Face
 4. Optional, under the caption:
    - **Captions: Different per channel** gives each channel its own caption. Leave one empty to use the main caption.
    - **Time: Different per channel** gives a channel its own time. Each different time shows as its own post in the calendar.
-   - **Facebook settings, Tags** adds hashtags to the end of the Facebook caption only.
+   - **Facebook settings** has a **Title** for the reel, and **Tags**, which adds hashtags to the end of the Facebook caption only.
    - **Thumbnail, Pick a cover frame** picks the cover for Instagram and TikTok. **YouTube thumbnail** takes an image (JPG or PNG, up to 2 MB) or the cover frame; YouTube only allows custom thumbnails on phone-verified channels. Facebook picks its own cover.
 5. Set the date and time and click **Add to calendar**, or click **Post now**.
 6. Close it and turn your PC off if you like. With online posting on, GitHub checks every 5 minutes, so posts usually go out within 5 to 15 minutes of their time. **Post now** starts the job straight away.

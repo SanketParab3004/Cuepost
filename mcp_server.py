@@ -38,6 +38,7 @@ def view(p):
            'results': {names.get(k, k): r for k, r in p['results'].items()}}
     if p.get('captions'): out['captions'] = {names.get(k, k): v for k, v in p['captions'].items()}
     if p.get('fb_tags'): out['facebook_tags'] = p['fb_tags']
+    if p.get('fb_title'): out['facebook_title'] = p['fb_title']
     if p.get('cover_ms') is not None: out['cover_frame_seconds'] = p['cover_ms'] / 1000
     if p.get('thumb'): out['youtube_thumbnail'] = p['thumb']['name']
     return out
@@ -55,6 +56,7 @@ def options(a):
     """Facebook tags, cover frame and YouTube thumbnail, as the app expects them."""
     o = {}
     if 'facebook_tags' in a: o['fb_tags'] = a['facebook_tags']
+    if 'facebook_title' in a: o['fb_title'] = a['facebook_title']
     if 'cover_frame_seconds' in a: o['cover_ms'] = None if a['cover_frame_seconds'] is None else float(a['cover_frame_seconds']) * 1000
     if a.get('youtube_thumbnail_path'): o['thumb'] = upload(a['youtube_thumbnail_path'])
     return o
@@ -135,7 +137,8 @@ S = {'type': 'string'}
 ACCTS = {'type': 'array', 'items': S, 'description': 'Account ids, names (e.g. @sanky) or platforms (instagram, facebook, tiktok, youtube). See list_accounts.'}
 WHEN = {'type': 'string', 'description': 'ISO 8601 time with a timezone, e.g. 2026-12-24T18:30:00+05:30. Leave out to post now.'}
 CAPS = {'type': 'object', 'description': 'Optional: a different caption for some accounts, {account: caption}. Others use caption.'}
-EXTRA = {'facebook_tags': {**S, 'description': 'Hashtags added to the end of the Facebook caption only, e.g. "#science #space"'},
+EXTRA = {'facebook_title': {**S, 'description': 'Title of the Facebook reel, up to 255 characters'},
+         'facebook_tags': {**S, 'description': 'Hashtags added to the end of the Facebook caption only, e.g. "#science #space"'},
          'cover_frame_seconds': {'type': 'number', 'description': 'Second of the video to use as the cover on Instagram and TikTok'},
          'youtube_thumbnail_path': {**S, 'description': 'JPG or PNG on this PC, up to 2 MB, set as the YouTube thumbnail (needs a phone-verified channel)'}}
 TOOLS = [

@@ -52,6 +52,10 @@ forms = []
 app.req = lambda method, url, form=None, **kw: (forms.append(form), ig_req(method, url, form=form, **kw))[1]
 app.publish_instagram({'id': 'IG', 'token': 'T', 'key': 'ig:1', 'type': 'instagram'}, {**post, 'captions': {'ig:1': 'own'}, 'cover_ms': 2000})
 assert forms[0]['caption'] == 'own' and forms[0]['thumb_offset'] == '2000', forms[0]
+forms.clear()
+app.req = lambda method, url, form=None, **kw: (forms.append(form), (200, {}, {'video_id': 'V9'}))[1]
+app.publish_facebook({'id': 'PG', 'token': 'T', 'key': 'fb:1', 'type': 'facebook'}, {**post, 'fb_title': 'My title', 'fb_tags': 'a'})
+assert forms[-1]['title'] == 'My title' and forms[-1]['description'] == 'hi\n\n#a', forms[-1]
 
 # Fake Drive for the post list and logins
 DRIVE = {'P': {'posts': []}, 'C': {'channels': {'ig:1': {'type': 'instagram', 'name': '@me', 'token': 'SECRET'},

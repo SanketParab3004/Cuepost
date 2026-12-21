@@ -721,6 +721,10 @@ if __name__ == '__main__':
     try: srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H)
     except OSError:  # an older Cuepost is still open: ask it to step aside, so start.bat always runs the newest code
         try:
+            other = json.loads(urllib.request.urlopen(BASE + '/api/state', timeout=30).read())
+            if other.get('drive') and not TOK.get('drive'):  # never let a copy without your logins push out one that has them
+                print(f'A Cuepost with your Google Drive is already running from another folder. Opening it; this folder ({D}) has no logins.')
+                raise RuntimeError
             urllib.request.urlopen(urllib.request.Request(BASE + '/api/quit', b'{}', {'Origin': BASE, 'Content-Type': 'application/json'}), timeout=5)
             time.sleep(2); srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), H)
             print('Closed the Cuepost that was already open and started this one.')

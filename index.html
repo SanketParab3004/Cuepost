@@ -403,13 +403,13 @@ a.tile:hover{border-color:var(--primary)}
 
         <section class="card" id="setup-tiktok" aria-labelledby="h-t">
           <div class="card-head"><h3 id="h-t">3. TikTok</h3><span class="tag" data-state="tiktok"></span></div>
-          <p class="muted">Until TikTok reviews your app, posts stay private and your TikTok account must be set to private.</p>
+          <p class="muted">TikTok only lets reviewed public apps post by themselves, so Cuepost sends each TikTok video to your TikTok inbox as a draft at its time. Open it in TikTok, paste the caption and tap Post.</p>
           <ol class="how">
-            <li>Create an app on <a href="https://developers.tiktok.com/apps" target="_blank" rel="noopener">TikTok for Developers</a>. Add <b>Login Kit</b> and <b>Content Posting API</b>, and turn on Direct Post.</li>
+            <li>Create an app on <a href="https://developers.tiktok.com/apps" target="_blank" rel="noopener">TikTok for Developers</a>. Add <b>Login Kit</b> and <b>Content Posting API</b> (Upload). You don't need Direct Post or Share Kit.</li>
             <li>In Login Kit, choose the <b>Desktop</b> platform and add this redirect address:</li>
           </ol>
           <div class="copy"><input type="text" readonly data-redirect="tiktok" aria-label="TikTok redirect address"><button type="button" class="btn" data-copy="tiktok">Copy</button></div>
-          <ol class="how" start="3"><li>Turn on the scopes user.info.basic, user.info.profile and video.publish.</li></ol>
+          <ol class="how" start="3"><li>Turn on the scopes user.info.basic, user.info.profile and video.upload.</li></ol>
           <div class="two">
             <div><label class="lbl" for="tiktok_client_key">Client key</label><input type="text" id="tiktok_client_key" name="tiktok_client_key"></div>
             <div><label class="lbl" for="tiktok_client_secret">Client secret</label><input type="password" id="tiktok_client_secret" name="tiktok_client_secret"></div>
@@ -512,7 +512,7 @@ a.tile:hover{border-color:var(--primary)}
                   <label class="lbl" for="coverSec" style="margin:4px 0">At second</label>
                   <input type="text" id="coverSec" inputmode="decimal" style="width:120px">
                 </div>
-                <p class="help">Used as the cover on TikTok, and on Instagram when there's no cover image below.</p>
+                <p class="help">Used as the Instagram cover when there's no cover image below. On TikTok you pick the cover when you post the draft.</p>
               </div>
             </div>
             <div id="ytThumb" hidden style="margin-top:14px">
@@ -690,7 +690,7 @@ function card(p) {
   const d = new Date(p.at), flag = p.status === 'done' ? '✓' : (p.status === 'failed' || p.status === 'partial') ? '!' : '';
   return `<div class="pc ${p.status}" data-open="${p.id}" role="button" tabindex="0" aria-label="${esc(LABEL[p.status])} at ${timeOf(d)}: ${esc(p.caption || p.media.name)}">
     ${flag ? `<span class="flag" aria-hidden="true">${flag}</span>` : ''}
-    <div class="pc-top"><span class="pc-lab">${timeOf(d)} · ${LABEL[p.status]}</span><span class="pc-acts">
+    <div class="pc-top"><span class="pc-lab">${timeOf(d)} · ${Object.values(p.results || {}).some(r => r.draft) && p.status === 'done' ? 'Tap Post in TikTok' : LABEL[p.status]}</span><span class="pc-acts">
       <button type="button" data-open="${p.id}" title="Preview" aria-label="Preview"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
       <button type="button" data-dup="${p.id}" title="Duplicate" aria-label="Duplicate"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
       ${p.status === 'publishing' ? '' : `<button type="button" data-del="${p.id}" title="Delete" aria-label="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>`}
@@ -756,6 +756,7 @@ function results(p) {
   const gone = p.trashed ? `<div class="res"><span class="who">Video</span><span class="muted">Moved to the Google Drive trash ${esc(new Date(p.trashed).toLocaleString())}</span></div>` : '';
   return gone + p.channels.map(k => { const r = p.results[k], n = esc(`${NAME[chan(k).type] || ''} ${chan(k).name}`.trim());
     if (!r) return `<div class="res"><span class="who">${n}</span><span class="muted">${p.status === 'publishing' ? 'uploading' : 'waiting'}</span></div>`;
+    if (r.ok && r.draft) return `<div class="res"><span class="who">${n}</span><span>${esc(r.msg)}</span><button type="button" class="btn sm" data-copycap="${esc(r.caption || '')}">Copy caption</button></div>`;
     if (r.ok) return `<div class="res"><span class="who">${n}</span><span>${esc(r.msg)}</span>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">Open post</a>` : ''}</div>`;
     return `<div class="res bad"><span class="who">${n}</span><span>${esc(plain(r.msg))}</span><details><summary>Details</summary><pre>${esc(r.msg)}</pre></details></div>`;
   }).join('');
@@ -981,6 +982,10 @@ $('prev').onclick = () => shift(-1); $('next').onclick = () => shift(1);
 $('today').onclick = () => { cursor = new Date(); render(); };
 $('mode').onclick = () => { const m = document.documentElement.className === 'light' ? 'dark' : 'light'; document.documentElement.className = m; localStorage.setItem('mode', m); };
 
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-copycap]'); if (!b) return;
+  navigator.clipboard.writeText(b.dataset.copycap).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy caption', 1500); });
+});
 document.addEventListener('input', e => {
   if (e.target.dataset.capk) { caps[e.target.dataset.capk] = e.target.value; pvKey = e.target.dataset.capk; }
   if (e.target.dataset.timek) times[e.target.dataset.timek] = e.target.value;

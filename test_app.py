@@ -110,6 +110,18 @@ p = stored('p1'); p['results'] = {k: v for k, v in p['results'].items() if v['ok
 app.run_due()
 assert stored('p1')['status'] == 'done' and hits == ['ig', 'yt', 'yt'], hits
 
+# TikTok: the video goes to the inbox as a draft (no caption on TikTok's side; Cuepost keeps it to copy)
+tt = []
+def tt_req(method, url, js=None, headers=None, data=None, **kw):
+    tt.append(url.split('/v2/')[-1])
+    if 'inbox/video/init' in url: assert 'post_info' not in js; return 200, {}, {'data': {'publish_id': 'P1', 'upload_url': 'https://up'}}
+    if 'status/fetch' in url: return 200, {}, {'data': {'status': 'SEND_TO_USER_INBOX'}}
+    return 200, {}, {}
+real_tok, real_open = app.tiktok_token, app.drive_open
+app.req, app.drive_open, app.tiktok_token = tt_req, lambda fid: io.BytesIO(b'0123456789'), lambda ch: 'A'
+r = app.publish_tiktok({'username': 'me', 'type': 'tiktok', 'key': 'tt:1'}, post)
+assert tt == ['post/publish/inbox/video/init/', 'https://up', 'post/publish/status/fetch/'] and 'Draft sent' in r[1], (tt, r)
+app.tiktok_token, app.drive_open = real_tok, real_open
 # TikTok token refresh is written back to Drive at once (TikTok can rotate refresh tokens)
 DRIVE['C']['channels']['tt:1'] = {'type': 'tiktok', 'name': 'T', 'refresh_token': 'old', 'expires': 0}
 app.CFG.update(tiktok_client_key='k', tiktok_client_secret='s')

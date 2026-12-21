@@ -146,7 +146,7 @@ WHEN = {'type': 'string', 'description': 'ISO 8601 time with a timezone, e.g. 20
 CAPS = {'type': 'object', 'description': 'Optional: a different caption for some accounts, {account: caption}. Others use caption.'}
 EXTRA = {'facebook_title': {**S, 'description': 'Title of the Facebook reel, up to 255 characters'},
          'facebook_tags': {**S, 'description': 'Hashtags added to the end of the Facebook caption only, e.g. "#science #space"'},
-         'cover_frame_seconds': {'type': 'number', 'description': 'Second of the video to use as the cover on Instagram and TikTok'},
+         'cover_frame_seconds': {'type': 'number', 'description': 'Second of the video to use as the Instagram cover when there is no cover image (TikTok covers are picked when posting the draft)'},
          'thumbnail_path': {**S, 'description': 'A JPG on this PC, up to 2 MB, used as the cover image on YouTube (needs a phone-verified channel), Instagram and Facebook'}}
 TOOLS = [
     ('cuepost_status', 'What is set up in Cuepost: keys, Google Drive, connected accounts, whether posts go out with the PC off.', {}, [], t_status),
@@ -171,7 +171,7 @@ def handle(msg):
     if m == 'initialize':
         return {'protocolVersion': msg.get('params', {}).get('protocolVersion', '2025-06-18'), 'capabilities': {'tools': {}},
                 'serverInfo': {'name': 'cuepost', 'version': '1.0.0'},
-                'instructions': 'Cuepost posts videos to Instagram, Facebook, TikTok and YouTube from Google Drive. Start with cuepost_status. Times are ISO 8601 with a timezone.'}
+                'instructions': 'Cuepost posts videos to Instagram, Facebook and YouTube from Google Drive. TikTok videos arrive in the TikTok inbox as drafts the person posts with one tap. Start with cuepost_status. Times are ISO 8601 with a timezone.'}
     if m == 'ping': return {}
     if m == 'tools/list':
         return {'tools': [{'name': n, 'description': d, 'inputSchema': {'type': 'object', 'properties': p, 'required': r}} for n, d, p, r, _ in TOOLS]}

@@ -289,13 +289,11 @@ def tiktok_token(ch):
     return ch['access_token']
 
 def publish_tiktok(ch, p):
+    """TikTok only lets audited apps post publicly, and personal tools can't pass that audit. So the video goes to the
+    creator's TikTok inbox as a draft at the scheduled time; they open it, paste the caption and tap Post."""
     auth = {'Authorization': 'Bearer ' + tiktok_token(ch)}
-    _, _, ci = req('POST', 'https://open.tiktokapis.com/v2/post/publish/creator_info/query/', js={}, headers=auth)
-    opts = ci['data']['privacy_level_options']  # unaudited apps only get SELF_ONLY
     size = p['media']['size']; chunk, count = tiktok_chunks(size)
-    _, _, b = req('POST', 'https://open.tiktokapis.com/v2/post/publish/video/init/', headers=auth, js={
-        'post_info': {'title': caption(p, ch)[:2200], 'privacy_level': 'PUBLIC_TO_EVERYONE' if 'PUBLIC_TO_EVERYONE' in opts else opts[0],
-                      **({'video_cover_timestamp_ms': int(p['cover_ms'])} if p.get('cover_ms') is not None else {})},
+    _, _, b = req('POST', 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/', headers=auth, js={
         'source_info': {'source': 'FILE_UPLOAD', 'video_size': size, 'chunk_size': chunk, 'total_chunk_count': count}})
     pid, url, src = b['data']['publish_id'], b['data']['upload_url'], drive_open(p['media']['id'])
     for i in range(count):
@@ -306,13 +304,11 @@ def publish_tiktok(ch, p):
     for _ in range(60):
         _, _, s = req('POST', 'https://open.tiktokapis.com/v2/post/publish/status/fetch/', js={'publish_id': pid}, headers=auth)
         st = s['data'].get('status')
-        if st == 'PUBLISH_COMPLETE': break
+        if st in ('SEND_TO_USER_INBOX', 'PUBLISH_COMPLETE'): break
         if st == 'FAILED': raise ApiError(f"TikTok failed: {s['data'].get('fail_reason')}")
         time.sleep(5)
-    else:
-        return f"https://www.tiktok.com/@{ch.get('username', '')}", 'Sent, but TikTok was still processing after 5 minutes. Check the TikTok app.'
-    url = f"https://www.tiktok.com/@{ch.get('username', '')}"
-    return url if 'PUBLIC_TO_EVERYONE' in opts else (url, 'Posted as private: TikTok has not audited your app yet')
+    else: raise ApiError('TikTok was still processing the draft after 5 minutes. Check your TikTok inbox.')
+    return f"https://www.tiktok.com/@{ch.get('username', '')}", 'Draft sent to your TikTok inbox. Open TikTok, paste the caption and tap Post.'
 
 PUBLISH = {'youtube': publish_youtube, 'instagram': publish_instagram, 'facebook': publish_facebook, 'tiktok': publish_tiktok}
 
@@ -333,7 +329,7 @@ def run_post(p):
             if not ch: raise ApiError('This account was disconnected')
             r = PUBLISH[ch['type']](ch, p)
             url, msg = r if isinstance(r, tuple) else (r, 'Posted')
-            p['results'][k] = {'ok': True, 'msg': msg, 'url': url}
+            p['results'][k] = {'ok': True, 'msg': msg, 'url': url, **({'draft': True, 'caption': caption(p, ch)} if ch['type'] == 'tiktok' else {})}
         except Exception as e:
             traceback.print_exc()
             p['results'][k] = {'ok': False, 'msg': str(e)[:600]}
@@ -491,7 +487,7 @@ def auth_url(kind):
     elif kind == 'tiktok':
         verifier = secrets.token_urlsafe(48)
         url = 'https://www.tiktok.com/v2/auth/authorize/?' + urllib.parse.urlencode({
-            'client_key': CFG['tiktok_client_key'], 'response_type': 'code', 'scope': 'user.info.basic,user.info.profile,video.publish',
+            'client_key': CFG['tiktok_client_key'], 'response_type': 'code', 'scope': 'user.info.basic,user.info.profile,video.upload',
             'redirect_uri': BASE + '/oauth/tiktok', 'state': state,
             'code_challenge': hashlib.sha256(verifier.encode()).hexdigest(), 'code_challenge_method': 'S256'})  # TikTok wants hex, not base64url
     else: raise ApiError('unknown account type')

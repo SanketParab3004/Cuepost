@@ -81,7 +81,13 @@ def t_status(a):
     st = {'google_keys': bool(c.get('google_client_id') and c.get('google_client_secret')), 'meta_keys': bool(c.get('meta_app_id') and c.get('meta_app_secret')),
           'tiktok_keys': bool(c.get('tiktok_client_key') and c.get('tiktok_client_secret')), 'posts_with_pc_off': app.ONLINE,
           'google_drive': (app.TOK.get('drive') or {}).get('email') or bool(app.TOK.get('drive'))}
-    if app.TOK.get('drive'): ready(); st['accounts'] = accounts()
+    if app.TOK.get('drive'):
+        ready(); st['accounts'] = accounts()
+        try:
+            d = app.storage(); g = lambda n: f'{n / 2 ** 30:.2f} GB'
+            st['google_drive_storage'] = {'used': g(d['used']), 'total': g(d['limit']) if d['limit'] else 'unlimited', 'percent_used': d['percent'],
+                                          'cuepost_videos': g(d['cuepost']), 'in_trash': g(d['trash'])}
+        except Exception as e: st['google_drive_storage'] = f'Could not read it: {e}'[:200]
     st['to_finish_setup'] = 'Open Cuepost (start.bat) and use the Setup tab: keys and sign-ins need a browser.'
     return st
 

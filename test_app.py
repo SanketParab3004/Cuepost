@@ -151,6 +151,11 @@ patched.clear()
 assert post_json('/api/posts/d1/delete', {}) == 200 and [u for _, u, _ in patched] == ['W1', 'U1'], patched
 patched.clear()
 assert post_json('/api/posts/d2/delete', {}) == 200 and patched == []
+# Drive storage: quota from the About API, Cuepost's own share from its media folder (two pages)
+pages = iter([{'files': [{'size': '100'}, {'size': '50'}], 'nextPageToken': 'n'}, {'files': [{'size': '25'}]}])
+app.req = lambda method, url, **kw: (200, {}, {'storageQuota': {'limit': '1000', 'usage': '950', 'usageInDriveTrash': '300'}} if '/about' in url else next(pages))
+st = json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/api/storage?fresh=1').read())
+assert st == {'used': 950, 'limit': 1000, 'trash': 300, 'cuepost': 175, 'percent': 95.0}, st
 srv.shutdown()
 
 # Setup screen: secrets saved but never sent back; blank secret keeps the old one; bad repo refused

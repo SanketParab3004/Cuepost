@@ -376,6 +376,25 @@ def trash_unused(p):
         except Exception as e: print('Could not move the deleted post\'s video to the trash:', e)
     return gone
 
+storage_cache = [0, None]
+
+def storage(fresh=False):
+    """Google Drive space: the account's used and total, what sits in the trash, and Cuepost's own media folder. Cached 5 min."""
+    if not fresh and storage_cache[1] and time.time() - storage_cache[0] < 300: return storage_cache[1]
+    _, _, a = req('GET', 'https://www.googleapis.com/drive/v3/about?fields=storageQuota', headers=gauth())
+    q, used, token = a['storageQuota'], 0, ''
+    while True:  # drive.file only lists files Cuepost made, which is exactly what we want to count
+        qs = urllib.parse.urlencode({'q': f"'{TOK['drive']['media_folder']}' in parents and trashed=false", 'fields': 'nextPageToken,files(size)', 'pageSize': 1000, **({'pageToken': token} if token else {})})
+        _, _, b = req('GET', f'https://www.googleapis.com/drive/v3/files?{qs}', headers=gauth())
+        used += sum(int(f.get('size', 0)) for f in b.get('files', []))
+        token = b.get('nextPageToken')
+        if not token: break
+    limit = int(q['limit']) if q.get('limit') else None  # no limit means unlimited storage
+    out = {'used': int(q.get('usage', 0)), 'limit': limit, 'trash': int(q.get('usageInDriveTrash', 0)), 'cuepost': used,
+           'percent': round(int(q.get('usage', 0)) / limit * 100, 1) if limit else None}
+    storage_cache[:] = [time.time(), out]
+    return out
+
 def set_settings(body):
     def f(db):
         st = db.setdefault('settings', {})
@@ -531,6 +550,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 return s.send(200, open(os.path.join(D, 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
             if path == '/api/state':
                 with lock: return s.send(200, public_state())
+            if path == '/api/storage':
+                if not (TOK.get('drive') or {}).get('media_folder'): return s.send(200, {})
+                return s.send(200, storage(q.get('fresh') == '1'))
             if path == '/api/config':
                 return s.send(200, public_config())
             if path.startswith('/connect/'):

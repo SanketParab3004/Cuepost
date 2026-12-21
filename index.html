@@ -51,6 +51,12 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .main{flex:1;min-width:0;background:var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;gap:1px}
 .top{height:80px;flex:none;background:var(--inner);display:flex;align-items:center;gap:20px;padding:0 20px}
 .top h1{margin:0;font-size:24px;font-weight:600;flex:1;min-width:0}
+#store{display:flex;flex-direction:column;gap:5px;width:170px;font-size:12px;color:var(--blur);cursor:pointer;background:none;border:0;padding:0;text-align:left}
+#store[hidden]{display:none}
+#store:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}
+#store .track{display:block;height:6px;border-radius:3px;background:var(--btn);overflow:hidden}
+#store .fill{display:block;height:100%;width:100%;background:var(--primary);transform-origin:left;transform:scaleX(0)}
+#store.full .fill{background:var(--bad)}#store.full{color:var(--bad-text)}
 .top .vsep{width:1px;height:20px;background:var(--sep)}
 #drive{color:var(--blur);font-size:14px;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #drive b{color:var(--text);font-weight:600}
@@ -272,7 +278,7 @@ a.tile:hover{border-color:var(--primary)}
   .menu{width:auto;flex-direction:row;border-radius:0;padding:6px 10px;gap:16px;position:sticky;bottom:0;z-index:20}
   .menu nav{flex-direction:row;width:auto}.mi{width:64px}
   .main{border-radius:0}
-  .top{height:64px;padding:0 12px;gap:10px}.top h1{font-size:20px}#drive{display:none}
+  .top{height:64px;padding:0 12px;gap:10px}.top h1{font-size:20px}#drive{display:none}#store{width:110px}
   .body{flex-direction:column}
   .side{width:auto;max-height:none}.side .chans{flex-direction:row;flex-wrap:wrap}
   .cal{padding:12px}.gridwrap{min-height:70vh}
@@ -300,6 +306,7 @@ a.tile:hover{border-color:var(--primary)}
     <header class="top">
       <h1 id="title">Calendar</h1>
       <span id="drive"></span>
+      <button type="button" id="store" hidden aria-describedby="storeText"><span id="storeText"></span><span class="track" aria-hidden="true"><span class="fill" id="storeFill"></span></span></button>
       <span class="vsep" aria-hidden="true"></span>
       <button class="iconbtn" id="mode" type="button" aria-label="Switch light or dark mode"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     </header>
@@ -437,6 +444,7 @@ a.tile:hover{border-color:var(--primary)}
           <label class="toggle"><input type="checkbox" id="trash24"><span>Move a video to the Google Drive trash 24 hours after it has posted on every channel</span></label>
           <p class="help">Its thumbnail goes too. Videos still needed by a scheduled or failed post stay put. Drive keeps trashed files for 30 days, so you can restore one from the trash.</p>
           <span id="trashMsg" role="status" class="muted"></span>
+          <p class="help" id="storeMore"></p>
         </section>
 
         <section class="card" id="setup-claude" aria-labelledby="h-c">
@@ -623,6 +631,7 @@ async function refresh() {
   document.querySelectorAll('#railList li').forEach(li => { const ok = st[li.dataset.step], m = li.querySelector('.mark'); li.classList.toggle('ok', ok); m.textContent = ok ? '✓' : m.dataset.n; });
   document.querySelectorAll('[data-state]').forEach(t => { const ok = st[t.dataset.state]; t.textContent = ok ? 'Done' : 'Not set'; t.classList.toggle('done', ok); });
 
+  loadStorage();
   $('trash24').checked = S.trash_after_24h !== false; $('trash24').disabled = !S.drive;
   $('drive').innerHTML = !S.drive ? 'Google Drive isn\'t connected yet'
     : `Saving to <b>${esc(S.drive.email || 'Google Drive')}</b>. ` + (S.online ? 'Posts go out even with your PC off.' : 'Posts go out while Cuepost is open.');
@@ -1011,6 +1020,23 @@ document.querySelectorAll('[data-copyid]').forEach(b => b.onclick = async () => 
   const i = $(b.dataset.copyid); i.select();
   try { await navigator.clipboard.writeText(i.value); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); } catch {}
 });
+const gb = n => n >= 1e9 ? (n / 2 ** 30).toFixed(1) + ' GB' : Math.round(n / 2 ** 20) + ' MB';
+let storeAt = 0;
+async function loadStorage(fresh) {
+  if (!S || !S.drive || (!fresh && Date.now() - storeAt < 3e5)) return;
+  storeAt = Date.now();
+  try {
+    const d = await fetch('/api/storage' + (fresh ? '?fresh=1' : '')).then(r => r.json());
+    if (!('used' in d)) return;
+    const full = d.percent != null && d.percent >= 90;
+    $('store').hidden = false; $('store').classList.toggle('full', full);
+    $('storeText').textContent = d.limit ? `Drive: ${gb(d.used)} of ${gb(d.limit)} used` : `Drive: ${gb(d.used)} used`;
+    $('storeFill').style.transform = `scaleX(${d.limit ? Math.min(1, d.used / d.limit) : 0})`;
+    const more = `Cuepost's videos use ${gb(d.cuepost)}. Files in your Drive trash use ${gb(d.trash)} and still count until Drive deletes them after 30 days, or you empty the trash.`;
+    $('store').title = more; $('storeMore').textContent = (full ? 'Your Google Drive is almost full. ' : '') + more;
+  } catch {}
+}
+$('store').onclick = () => { location.hash = '#setup-clean'; };
 $('trash24').onchange = async () => {
   const on = $('trash24').checked; $('trashMsg').textContent = 'Saving';
   try { await api('/api/settings', {trash_after_24h: on}); $('trashMsg').textContent = on ? 'On.' : 'Off. Videos stay in Drive.'; }

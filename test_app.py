@@ -52,6 +52,30 @@ forms = []
 app.req = lambda method, url, form=None, **kw: (forms.append(form), ig_req(method, url, form=form, **kw))[1]
 app.publish_instagram({'id': 'IG', 'token': 'T', 'key': 'ig:1', 'type': 'instagram'}, {**post, 'captions': {'ig:1': 'own'}, 'cover_ms': 2000})
 assert forms[0]['caption'] == 'own' and forms[0]['thumb_offset'] == '2000', forms[0]
+# Instagram cover image: parked as a hidden Page photo, its address sent as cover_url, then the photo removed
+calls = []
+def ig_cover(method, url, form=None, data=None, headers=None, **kw):
+    calls.append((method, url.split('?')[0].split('/v25.0/')[-1])); forms.append(form)
+    if url.split('?')[0].endswith('/me'): return 200, {}, {'id': 'PAGE'}
+    if url.split('?')[0].endswith('/photos'): assert b'name="temporary"' in data and b'IMG' in data; return 200, {}, {'id': 'PH'}
+    if 'fields=images' in url: return 200, {}, {'images': [{'width': 100, 'source': 'https://small'}, {'width': 1080, 'source': 'https://big'}]}
+    return ig_req(method, url, data=data, headers=headers, form=form, **kw)
+app.req, app.drive_open = ig_cover, lambda fid: io.BytesIO(b'IMG' if fid == 'T1' else b'0123456789')
+forms.clear()
+thumb = {'id': 'T1', 'name': 'c.jpg', 'size': 3, 'mime': 'image/jpeg'}
+assert app.publish_instagram({'id': 'IG', 'token': 'T', 'key': 'ig:1', 'type': 'instagram'}, {**post, 'thumb': thumb, 'cover_ms': 500}) == 'https://instagram.com/reel/x'
+container = next(f for f in forms if f and f.get('media_type') == 'REELS')
+assert container['cover_url'] == 'https://big' and 'thumb_offset' not in container and ('DELETE', 'PH') in calls, calls
+# Facebook cover image goes to the reel's thumbnails edge
+forms.clear(); thumbs = []
+def fb_req(method, url, form=None, data=None, headers=None, **kw):
+    forms.append(form)
+    if '/thumbnails' in url: thumbs.append(data); return 200, {}, {'success': True}
+    return 200, {}, {'video_id': 'V9'}
+app.req = fb_req
+assert app.publish_facebook({'id': 'PG', 'token': 'T', 'key': 'fb:1', 'type': 'facebook'}, {**post, 'thumb': thumb}) == 'https://www.facebook.com/reel/V9'
+assert len(thumbs) == 1 and b'name="is_preferred"' in thumbs[0] and b'IMG' in thumbs[0]
+app.drive_open = lambda fid: io.BytesIO(b'0123456789')
 forms.clear()
 app.req = lambda method, url, form=None, **kw: (forms.append(form), (200, {}, {'video_id': 'V9'}))[1]
 app.publish_facebook({'id': 'PG', 'token': 'T', 'key': 'fb:1', 'type': 'facebook'}, {**post, 'fb_title': 'My title', 'fb_tags': 'a'})

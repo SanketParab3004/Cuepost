@@ -512,15 +512,15 @@ a.tile:hover{border-color:var(--primary)}
                   <label class="lbl" for="coverSec" style="margin:4px 0">At second</label>
                   <input type="text" id="coverSec" inputmode="decimal" style="width:120px">
                 </div>
-                <p class="help">Used as the cover on Instagram and TikTok. Facebook picks its own cover; it doesn't let apps choose one.</p>
+                <p class="help">Used as the cover on TikTok, and on Instagram when there's no cover image below.</p>
               </div>
             </div>
             <div id="ytThumb" hidden style="margin-top:14px">
-              <div class="optrow"><b style="font-weight:600">YouTube thumbnail</b><span class="grow"></span>
-                <button type="button" class="btn sm" id="thumbFrame">Use the cover frame</button>
-                <label class="btn sm" style="cursor:pointer"><input type="file" id="thumbFile" accept="image/jpeg,image/png" class="sr">Upload image</label>
+              <div class="optrow"><b style="font-weight:600">Cover image</b><span class="grow"></span>
+                <button type="button" class="btn sm" id="thumbFrame">Use the frame above</button>
+                <label class="btn sm" style="cursor:pointer"><input type="file" id="thumbFile" accept="image/*" class="sr">Upload image</label>
                 <button type="button" class="btn sm danger" id="thumbClear" hidden>Remove</button></div>
-              <p class="help" id="thumbText">JPG or PNG, up to 2 MB. Needs a phone-verified YouTube channel.</p>
+              <p class="help" id="thumbText">Used on YouTube, Instagram and Facebook. YouTube only allows it on phone-verified channels.</p>
             </div>
           </div>
           <div class="box" id="ytwrap" hidden>
@@ -829,10 +829,10 @@ $('cover').oninput = () => seekCover($('cover').value);
 $('coverSec').onchange = () => { const v = Math.max(0, parseFloat($('coverSec').value) || 0); seekCover(v); };
 function setThumb(t, label) {
   thumb = t; $('thumbClear').hidden = !t;
-  $('thumbText').textContent = t ? `${label || 'Thumbnail'}: ${t.name}. It's set on YouTube once the video has processed.` : 'JPG or PNG, up to 2 MB. Needs a phone-verified YouTube channel.';
+  $('thumbText').textContent = t ? `${label || 'Cover image'}: ${t.name}. Used on YouTube, Instagram and Facebook.` : 'Used on YouTube, Instagram and Facebook. YouTube only allows it on phone-verified channels.';
 }
 function uploadImage(blob, name, label) {
-  if (blob.size > 2 * 1024 * 1024) { $('thumbText').innerHTML = '<span class="err">That image is over 2 MB. YouTube only takes thumbnails up to 2 MB.</span>'; return; }
+  if (blob.size > 2 * 1024 * 1024) { $('thumbText').innerHTML = '<span class="err">That image is still over 2 MB. Try a smaller one.</span>'; return; }
   uploading = true; update(); $('thumbText').textContent = 'Uploading the thumbnail to Google Drive';
   const x = new XMLHttpRequest(); x.open('POST', '/api/media');
   x.setRequestHeader('Content-Type', blob.type || 'image/jpeg'); x.setRequestHeader('X-Filename', encodeURIComponent(name));
@@ -841,14 +841,23 @@ function uploadImage(blob, name, label) {
   x.onerror = () => { uploading = false; $('thumbText').innerHTML = '<span class="err">Thumbnail upload failed: the connection dropped.</span>'; update(); };
   x.send(blob);
 }
-$('thumbFile').onchange = () => { const f = $('thumbFile').files[0]; if (f) uploadImage(f, f.name, 'Image'); $('thumbFile').value = ''; };
+// Every platform takes JPEG (Instagram takes nothing else), so any picked image is redrawn as a JPEG under 2 MB.
+function toJpeg(src, name, label) {
+  const w0 = src.videoWidth || src.naturalWidth, h0 = src.videoHeight || src.naturalHeight, r = Math.min(1, 1920 / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * r); c.height = Math.round(h0 * r);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  c.toBlob(b => uploadImage(b, name.replace(/\.[^.]+$/, '') + '.jpg', label), 'image/jpeg', 0.88);
+}
+$('thumbFile').onchange = () => {
+  const f = $('thumbFile').files[0]; $('thumbFile').value = ''; if (!f) return;
+  const img = new Image(); img.onload = () => { toJpeg(img, f.name, 'Image'); URL.revokeObjectURL(img.src); };
+  img.onerror = () => { $('thumbText').innerHTML = '<span class="err">That file isn\'t an image Cuepost can read. Try a JPG or PNG.</span>'; };
+  img.src = URL.createObjectURL(f);
+};
 $('thumbClear').onclick = () => { setThumb(null); update(); };
 $('thumbFrame').onclick = () => {
   const v = localVideo; if (!v || !v.videoWidth) return;
-  const c = document.createElement('canvas'), r = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
-  c.width = Math.round(v.videoWidth * r); c.height = Math.round(v.videoHeight * r);
-  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-  c.toBlob(b => uploadImage(b, `thumbnail-${Math.round(v.currentTime * 10) / 10}s.jpg`, 'Cover frame'), 'image/jpeg', 0.9);
+  toJpeg(v, `cover-${Math.round(v.currentTime * 10) / 10}s.jpg`, 'Cover frame');
 };
 
 function openPost(p, opts = {}) {
@@ -894,7 +903,7 @@ function update() {
   $('ytwrap').hidden = !chosen.some(i => i.value.startsWith('yt:'));
   $('fbwrap').hidden = !chosen.some(i => chan(i.value).type === 'facebook');
   $('thumbBox').hidden = !media && !localVideo;
-  $('ytThumb').hidden = $('ytwrap').hidden;
+  $('ytThumb').hidden = !chosen.some(i => ['youtube', 'instagram', 'facebook'].includes(chan(i.value).type));
   $('count').textContent = `${$('cap').value.length} / 2,200`;
   if (editing && editing.status !== 'scheduled') return;
   const why = !S || !S.drive ? 'Connect Google Drive in Setup first.' : uploading ? 'Wait for the video to finish uploading.'

@@ -146,7 +146,7 @@ CAPS = {'type': 'object', 'description': 'Optional: a different caption for some
 EXTRA = {'facebook_title': {**S, 'description': 'Title of the Facebook reel, up to 255 characters'},
          'facebook_tags': {**S, 'description': 'Hashtags added to the end of the Facebook caption only, e.g. "#science #space"'},
          'cover_frame_seconds': {'type': 'number', 'description': 'Second of the video to use as the cover on Instagram and TikTok'},
-         'youtube_thumbnail_path': {**S, 'description': 'JPG or PNG on this PC, up to 2 MB, set as the YouTube thumbnail (needs a phone-verified channel)'}}
+         'youtube_thumbnail_path': {**S, 'description': 'A JPG on this PC, up to 2 MB, used as the cover image on YouTube (needs a phone-verified channel), Instagram and Facebook'}}
 TOOLS = [
     ('cuepost_status', 'What is set up in Cuepost: keys, Google Drive, connected accounts, whether posts go out with the PC off.', {}, [], t_status),
     ('list_accounts', 'List the connected social accounts you can post to.', {}, [], t_accounts),

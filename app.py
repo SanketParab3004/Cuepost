@@ -225,10 +225,27 @@ def publish_youtube(ch, p):
             return url, f'Posted, but the thumbnail was not set.{hint} ({str(e)[:200]})'
     return url
 
+def multipart(fields, name, filename, mime, data):
+    b = uuid.uuid4().hex
+    parts = [f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields.items()]
+    parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + data + f'\r\n--{b}--\r\n'.encode())
+    return b''.join(parts), {'Content-Type': f'multipart/form-data; boundary={b}'}
+
+def meta_cover_url(tok, thumb):
+    """Instagram fetches a cover image from a public URL. Park the image on the Page as a hidden, temporary photo and use its Facebook address."""
+    _, _, me = req('GET', f'{GRAPH}/me?fields=id&access_token={tok}')  # a Page token's "me" is the Page
+    body, h = multipart({'published': 'false', 'temporary': 'true', 'access_token': tok}, 'source', thumb['name'], thumb['mime'], drive_open(thumb['id']).read())
+    _, _, ph = req('POST', f"{GRAPH}/{me['id']}/photos", data=body, headers=h)
+    _, _, im = req('GET', f"{GRAPH}/{ph['id']}?fields=images&access_token={tok}")
+    return max(im['images'], key=lambda i: i.get('width', 0))['source'], ph['id']
+
 def publish_instagram(ch, p):
-    tok, size = ch['token'], p['media']['size']
-    _, _, c = req('POST', f"{GRAPH}/{ch['id']}/media", form={'media_type': 'REELS', 'upload_type': 'resumable', 'caption': caption(p, ch), 'access_token': tok,
-                                                          **({'thumb_offset': str(p['cover_ms'])} if p.get('cover_ms') is not None else {})})
+    tok, size, note, photo = ch['token'], p['media']['size'], '', None
+    cover = {'thumb_offset': str(p['cover_ms'])} if p.get('cover_ms') is not None else {}
+    if p.get('thumb'):
+        try: url, photo = meta_cover_url(tok, p['thumb']); cover = {'cover_url': url}
+        except Exception as e: note = f'Posted, but the cover image was not set ({str(e)[:200]})'
+    _, _, c = req('POST', f"{GRAPH}/{ch['id']}/media", form={'media_type': 'REELS', 'upload_type': 'resumable', 'caption': caption(p, ch), 'access_token': tok, **cover})
     req('POST', c.get('uri') or f"https://rupload.facebook.com/ig-api-upload/v25.0/{c['id']}", data=drive_open(p['media']['id']),
         headers={'Authorization': 'OAuth ' + tok, 'offset': '0', 'file_size': str(size), 'Content-Length': str(size)}, timeout=1800)
     for _ in range(120):  # Instagram processes the video before it can be published (up to ~10 min)
@@ -238,8 +255,11 @@ def publish_instagram(ch, p):
         time.sleep(5)
     else: raise ApiError('Instagram took over 10 minutes to process the video')
     _, _, m = req('POST', f"{GRAPH}/{ch['id']}/media_publish", form={'creation_id': c['id'], 'access_token': tok})
+    if photo:
+        try: req('DELETE', f'{GRAPH}/{photo}?access_token={tok}')  # the hidden helper photo is no longer needed
+        except Exception: pass
     _, _, l = req('GET', f"{GRAPH}/{m['id']}?fields=permalink&access_token={tok}")
-    return l.get('permalink', '')
+    return (l.get('permalink', ''), note) if note else l.get('permalink', '')
 
 def publish_facebook(ch, p):
     tok, size = ch['token'], p['media']['size']
@@ -249,7 +269,14 @@ def publish_facebook(ch, p):
     req('POST', f"{GRAPH}/{ch['id']}/video_reels", form={'upload_phase': 'finish', 'video_id': s['video_id'], 'video_state': 'PUBLISHED',
                                                           'description': caption(p, ch), 'access_token': tok,
                                                           **({'title': p['fb_title']} if p.get('fb_title') else {})})
-    return f"https://www.facebook.com/reel/{s['video_id']}"
+    url = f"https://www.facebook.com/reel/{s['video_id']}"
+    if p.get('thumb'):
+        body, h = multipart({'is_preferred': 'true', 'access_token': tok}, 'source', p['thumb']['name'], p['thumb']['mime'], drive_open(p['thumb']['id']).read())
+        try: req('POST', f"{GRAPH}/{s['video_id']}/thumbnails", data=body, headers=h)
+        except Exception as e:
+            hint = ' Reconnect Facebook in Cuepost once to allow covers.' if '(#200)' in str(e) or '(#10)' in str(e) or 'permission' in str(e).lower() else ''
+            return url, f'Posted, but the cover image was not set.{hint} ({str(e)[:200]})'
+    return url
 
 def tiktok_token(ch):
     if ch.get('expires', 0) < time.time() + 120:
@@ -460,7 +487,7 @@ def auth_url(kind):
             'client_id': CFG['meta_app_id'], 'redirect_uri': BASE + '/oauth/meta', 'state': state,
             # Facebook Login for Business picks permissions from a configuration; classic Facebook Login uses scope
             **({'config_id': CFG['meta_config_id']} if CFG.get('meta_config_id') else
-               {'scope': 'pages_show_list,pages_read_engagement,pages_manage_posts,business_management,instagram_basic,instagram_content_publish'})})
+               {'scope': 'pages_show_list,pages_read_engagement,pages_manage_posts,pages_read_user_content,pages_manage_engagement,business_management,instagram_basic,instagram_content_publish'})})
     elif kind == 'tiktok':
         verifier = secrets.token_urlsafe(48)
         url = 'https://www.tiktok.com/v2/auth/authorize/?' + urllib.parse.urlencode({

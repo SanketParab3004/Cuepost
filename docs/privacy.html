@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy · Cuepost</title>
+<meta name="description" content="How Cuepost handles your data.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="./"><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3h9A2.5 2.5 0 0 1 19 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18.5z" stroke="#fff" stroke-width="1.8"/><path d="M10 9v6l5-3z" fill="#fff"/></svg></span>Cuepost</a>
+    <nav><a href="privacy" aria-current="page">Privacy</a><a href="terms">Terms</a></nav>
+  </header>
+  <h1>Privacy Policy</h1>
+  <p class="muted">Last updated: 20 December 2026</p>
+
+  <p>Cuepost is an open-source app that you run yourself to schedule videos to Instagram, Facebook, TikTok and YouTube. This policy explains what data Cuepost uses, where it is kept and who it is shared with. Cuepost has no central server: it runs on your computer and, if you turn on online posting, in a scheduled job in your own GitHub account.</p>
+
+  <h2>What Cuepost uses</h2>
+  <ul>
+    <li><b>Videos, captions and schedule times</b> that you add.</li>
+    <li><b>Account details from each platform you connect:</b> your Google email address; your YouTube channel name and ID; your Facebook Page and Instagram professional account names and IDs; your TikTok display name and the privacy options TikTok offers for your posts.</li>
+    <li><b>Sign-in tokens</b> that each platform gives Cuepost when you connect an account, so it can post for you.</li>
+    <li><b>Results of each post</b>, such as the link to the published post or the error a platform returned.</li>
+  </ul>
+  <p>Cuepost does not collect analytics, does not use cookies for tracking and does not show ads.</p>
+
+  <h2>Permissions Cuepost asks for, and why</h2>
+  <ul>
+    <li><b>Google Drive</b> (only files Cuepost creates, plus its own hidden app folder): to store your videos, your post list and your platform sign-ins in your own Drive. Cuepost cannot see any other file in your Drive.</li>
+    <li><b>YouTube</b> (upload and read your channel): to upload your videos and show which channel is connected.</li>
+    <li><b>Facebook and Instagram</b> (pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_basic, instagram_content_publish): to find your Page and Instagram professional account and publish reels to them.</li>
+    <li><b>TikTok</b> (user.info.basic, user.info.profile, video.publish): to show which account is connected and publish your videos.</li>
+  </ul>
+  <p>Cuepost only uses these permissions to do what you ask: post the videos you scheduled to the accounts you chose.</p>
+
+  <h2>Where your data is kept</h2>
+  <ul>
+    <li><b>Your Google Drive:</b> your videos and post list in a folder named Cuepost, and your platform sign-ins in Cuepost's hidden app folder.</li>
+    <li><b>Your computer:</b> your app keys and your Google Drive sign-in, in local files that are never uploaded to the code repository.</li>
+    <li><b>Your GitHub account</b>, only if you turn on online posting: your app keys and Google Drive sign-in are stored as encrypted GitHub Actions secrets in your repository, so the scheduled job can post while your computer is off.</li>
+  </ul>
+  <p>The people who make Cuepost never receive, see or store your data.</p>
+
+  <h2>Who your data is shared with</h2>
+  <p>Your data is sent only to the services you connect, and only to do the job you asked for: Google (Drive and YouTube), Meta (Facebook and Instagram) and TikTok. If you use online posting, GitHub runs the job that does this. Each of these services handles your data under its own privacy policy. Cuepost does not sell, rent or share your data with anyone else.</p>
+  <p>Cuepost's use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. YouTube uploads are subject to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
+
+  <h2 id="delete">Deleting your data</h2>
+  <ol>
+    <li>In Cuepost, remove each connected account. This deletes its sign-in from your Drive.</li>
+    <li>Delete the Cuepost folder from your Google Drive. To also remove the hidden app folder, open Google Drive, go to Settings, then Manage apps, find Cuepost and choose Delete hidden app data.</li>
+    <li>Delete Cuepost's local files (config.json and tokens.json) from your computer, and, if you used online posting, delete the repository's Actions secrets on GitHub.</li>
+    <li>Revoke Cuepost's access in each service: <a href="https://myaccount.google.com/permissions">Google account permissions</a>, <a href="https://www.facebook.com/settings?tab=business_tools">Facebook business integrations</a> and TikTok's app settings (Settings and privacy, then Security and permissions, then Apps).</li>
+  </ol>
+  <p>Because Cuepost has no server of its own, there is nothing else to delete. Posts already published stay on each platform until you delete them there.</p>
+
+  <h2>Security</h2>
+  <p>Sign-ins travel over encrypted connections. The local app only accepts connections from your own computer. App keys and sign-ins are never shown in the app's page or in the public code repository.</p>
+
+  <h2>Children</h2>
+  <p>Cuepost is not meant for anyone under 13, or under the minimum age each connected platform sets.</p>
+
+  <h2>Changes</h2>
+  <p>If this policy changes, the new version will be posted on this page with a new date.</p>
+
+  <h2>Contact</h2>
+  <p>For questions about this policy, open an issue at <a href="https://github.com/SanketParab3004/Cuepost/issues">github.com/SanketParab3004/Cuepost/issues</a>.</p>
+
+  <footer><a href="./">Home</a> &nbsp; <a href="terms">Terms of Service</a></footer>
+</div>
+</body>
+</html>
